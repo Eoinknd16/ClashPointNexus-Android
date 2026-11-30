@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,7 +89,14 @@ import kotlin.math.sin
 
 private const val BACKDROP_AGSL = """
 uniform float2 resolution;
-uniform float time;
+// Time is never passed raw: a float that grows for days loses precision (stars line up, then
+// freeze and vanish). Each motion gets its own phase, wrapped on the CPU in double precision.
+uniform float slow;       // (t * 0.01) mod 2pi
+uniform float mid;        // (t * 0.05) mod 2pi
+uniform float tw;         // t mod 2pi
+uniform float gridScroll; // (t * 0.18) mod 1
+uniform float3 drift;     // star layers' scroll, in cells, mod 1024
+uniform float2 shoot;     // shooting star: progress 0..1 (>1 = none), seed
 uniform float intensity;
 uniform float style;      // 0 grid, 1 nebula, 2 stars, 3 waves, 4 plain
 uniform float scan;       // 0/1
@@ -97,8 +105,32 @@ uniform float3 bg;
 uniform float3 accent;
 uniform float3 accent2;
 
+// Sin-free hash (stable on mobile GPUs, unlike fract(sin(big))).
 float hash(float2 p) {
-    return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
+    float3 p3 = fract(float3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+float hash1(float2 p, float k) { return hash(p + float2(k * 17.31, k * 7.77)); }
+
+float vnoise(float2 p) {
+    float2 i = floor(p);
+    float2 f = fract(p);
+    float2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + float2(1.0, 0.0)), u.x), mix(hash(i + float2(0.0, 1.0)), hash(i + float2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(float2 p) {
+    float v = 0.0; float a = 0.5;
+    for (int i = 0; i < 5; i++) { v += a * vnoise(p); p = p * 2.03 + float2(5.2, 1.3); a *= 0.5; }
+    return v;
+}
+
+float3 starTint(float h) {
+    // Real stars: mostly white, some blue-white, a few warm.
+    if (h < 0.18) return float3(0.70, 0.80, 1.00);
+    if (h < 0.30) return float3(1.00, 0.86, 0.70);
+    if (h < 0.34) return float3(1.00, 0.72, 0.60);
+    return float3(0.96, 0.97, 1.00);
 }
 
 half4 main(float2 fragCoord) {
@@ -108,9 +140,9 @@ half4 main(float2 fragCoord) {
     if (style < 3.5) {
         // Nebula glows (every style except plain gets some).
         float neb = style > 0.5 && style < 1.5 ? 1.0 : 0.6;
-        float2 p1 = uv - float2(0.25 + 0.08 * sin(time * 0.07), 0.22 + 0.05 * cos(time * 0.05));
-        float2 p2 = uv - float2(0.82 + 0.06 * cos(time * 0.06), 0.40 + 0.06 * sin(time * 0.04));
-        float2 p3 = uv - float2(0.55 + 0.10 * sin(time * 0.03), 0.75);
+        float2 p1 = uv - float2(0.25 + 0.08 * sin(slow * 7.0), 0.22 + 0.05 * cos(slow * 5.0));
+        float2 p2 = uv - float2(0.82 + 0.06 * cos(slow * 6.0), 0.40 + 0.06 * sin(slow * 4.0));
+        float2 p3 = uv - float2(0.55 + 0.10 * sin(slow * 3.0), 0.75);
         col += accent * 0.22 * neb * exp(-dot(p1, p1) * 7.0);
         col += accent2 * 0.16 * neb * exp(-dot(p2, p2) * 9.0);
         if (style > 0.5 && style < 1.5) col += mix(accent, accent2, 0.5) * 0.10 * exp(-dot(p3, p3) * 5.0);
@@ -123,7 +155,7 @@ half4 main(float2 fragCoord) {
             float d = uv.y - horizon;
             float z = 0.09 / d;
             float gx = fract((uv.x - 0.5) * z * 5.0);
-            float gz = fract(z * 1.6 + time * 0.18);
+            float gz = fract(z * 1.6 + gridScroll);
             float lx = smoothstep(0.93, 1.0, gx) + (1.0 - smoothstep(0.0, 0.07, gx));
             float lz = smoothstep(0.90, 1.0, gz) + (1.0 - smoothstep(0.0, 0.10, gz));
             float fade = smoothstep(0.0, 0.30, d);
@@ -131,25 +163,59 @@ half4 main(float2 fragCoord) {
         }
         col += accent * 0.25 * exp(-abs(uv.y - horizon) * 90.0);
     } else if (style > 1.5 && style < 2.5) {
-        // Starfield drifting upward, two depth layers.
-        for (int layer = 0; layer < 2; layer++) {
-            float scale = layer == 0 ? 60.0 : 120.0;
-            float speed = layer == 0 ? 0.02 : 0.008;
-            float2 g = float2(uv.x * scale, (uv.y + time * speed) * scale * resolution.y / resolution.x);
+        // A real-looking night sky: a faint Milky Way band, then three depth layers of stars
+        // (many faint, few bright, true star colours), each drifting slowly at its own speed.
+        float aspect = resolution.y / resolution.x;
+        float2 bandP = float2(uv.x, uv.y * aspect);
+        float bandD = abs(dot(bandP - float2(0.5, 0.55 * aspect), normalize(float2(0.55, -1.0))));
+        float band = exp(-bandD * bandD * 18.0);
+        float dust = fbm(bandP * 4.0) * fbm(bandP * 9.0 + 3.0);
+        col += mix(float3(0.55, 0.6, 0.8), accent, 0.25) * band * dust * 0.34;
+        col -= float3(0.02) * band * smoothstep(0.55, 0.8, fbm(bandP * 6.0 + 9.0)); // dark lanes
+
+        for (int layer = 0; layer < 3; layer++) {
+            float fl = float(layer);
+            float scale = layer == 0 ? 34.0 : (layer == 1 ? 62.0 : 110.0);
+            float off = layer == 0 ? drift.x : (layer == 1 ? drift.y : drift.z);
+            float cellPx = resolution.x / scale;
+            float2 g = float2(uv.x * scale, uv.y * scale * aspect + off);
             float2 cell = floor(g);
-            float h = hash(cell + float(layer) * 17.0);
-            if (h > 0.965) {
-                float2 f = fract(g) - 0.5;
-                float twinkle = 0.6 + 0.4 * sin(time * 2.0 + h * 40.0);
-                float star = exp(-dot(f, f) * 60.0) * twinkle;
-                col += mix(accent, float3(1.0), 0.6) * star * (layer == 0 ? 0.9 : 0.5);
+            float2 key = float2(cell.x, mod(cell.y, 1024.0)) + fl * 131.0;
+            // Denser in the band for the far layer.
+            float chance = layer == 0 ? 0.09 : (layer == 1 ? 0.11 : 0.10 + 0.40 * band);
+            if (hash1(key, 1.0) < chance) {
+                float2 at = 0.25 + 0.5 * float2(hash1(key, 2.0), hash1(key, 3.0));
+                float2 d = (fract(g) - at) * cellPx;
+                float b = pow(hash1(key, 4.0), layer == 0 ? 3.0 : 5.0);     // brightness: mostly faint
+                float r = (0.55 + 1.5 * b) * (layer == 0 ? 1.25 : (layer == 1 ? 1.0 : 0.8)) * resolution.x / 1080.0;
+                float k = floor(1.0 + hash1(key, 5.0) * 4.0);
+                float twinkle = 1.0 - (0.15 + 0.25 * b) * (0.5 + 0.5 * sin(tw * k + hash1(key, 6.0) * 6.2831));
+                float dd = dot(d, d);
+                float core = exp(-dd / (r * r));
+                float halo = exp(-dd / (r * r * 9.0)) * 0.25 * b;
+                float lum = (0.12 + 1.2 * b) * (layer == 0 ? 1.0 : (layer == 1 ? 0.8 : 0.6));
+                col += starTint(hash1(key, 7.0)) * (core + halo) * lum * twinkle;
+            }
+        }
+
+        // An occasional shooting star.
+        if (shoot.x < 1.0) {
+            float2 s0 = float2(0.15 + 0.6 * hash(float2(shoot.y, 1.0)), (0.08 + 0.3 * hash(float2(shoot.y, 2.0))) * aspect);
+            float2 dir = normalize(float2(1.0, 0.35 + 0.3 * hash(float2(shoot.y, 3.0))));
+            float2 head = s0 + dir * 0.35 * shoot.x;
+            float2 q = bandP - head;
+            float along = dot(q, -dir);
+            float across = abs(dot(q, float2(-dir.y, dir.x)));
+            if (along > 0.0 && along < 0.12) {
+                float fade = (1.0 - along / 0.12) * sin(3.14159 * shoot.x);
+                col += float3(1.0) * exp(-across * across * 2.0e5) * fade * 0.9;
             }
         }
     } else if (style > 2.5 && style < 3.5) {
         // Layered glowing sine waves.
         for (int i = 0; i < 4; i++) {
             float fi = float(i);
-            float y = 0.55 + 0.06 * fi + 0.05 * sin(uv.x * (6.0 + fi * 2.0) + time * (0.4 + fi * 0.15) + fi);
+            float y = 0.55 + 0.06 * fi + 0.05 * sin(uv.x * (6.0 + fi * 2.0) + mid * (8.0 + fi * 3.0) + fi);
             float glow = exp(-abs(uv.y - y) * (120.0 - fi * 20.0));
             col += mix(accent, accent2, fi / 3.0) * glow * 0.35;
         }
@@ -252,9 +318,10 @@ fun TiltSensor() {
 }
 
 @Composable
-private fun rememberBackdropTime(): Float {
+private fun rememberBackdropTime(): Double {
     val b = LookState.look.backdrop
-    var time by remember { mutableFloatStateOf(12f) }
+    // Double: a Float that has run for days can no longer add a frame's worth of time (the sky freezes).
+    var time by remember { mutableDoubleStateOf(12.0) }
     LaunchedEffect(b.animated, b.fps, b.speed) {
         if (!b.animated) return@LaunchedEffect
         // 0 = every display frame (60/90/120Hz...), otherwise a cap.
@@ -266,7 +333,7 @@ private fun rememberBackdropTime(): Float {
         while (true) {
             withFrameNanos { now ->
                 if (now - last >= frameNs) {
-                    time += (now - prev) / 1_000_000_000f * b.speed
+                    time += (now - prev) / 1_000_000_000.0 * b.speed
                     prev = now
                     last = now
                 }
@@ -294,7 +361,17 @@ private fun ShaderBackdrop(shader: RuntimeShader, intensity: Float) {
             val brush = ShaderBrush(shader)
             onDrawBehind {
                 shader.setFloatUniform("resolution", size.width, size.height)
-                shader.setFloatUniform("time", time)
+                val tau = 2 * Math.PI
+                shader.setFloatUniform("slow", ((time * 0.01) % tau).toFloat())
+                shader.setFloatUniform("mid", ((time * 0.05) % tau).toFloat())
+                shader.setFloatUniform("tw", (time % tau).toFloat())
+                shader.setFloatUniform("gridScroll", ((time * 0.18) % 1.0).toFloat())
+                val aspect = size.height / size.width.coerceAtLeast(1f)
+                fun drift(speed: Double, scale: Double) = ((time * speed * scale * aspect) % 1024.0).toFloat()
+                shader.setFloatUniform("drift", drift(0.004, 34.0), drift(0.0025, 62.0), drift(0.0012, 110.0))
+                val cycle = 23.0
+                val ph = (time % cycle) / 1.4
+                shader.setFloatUniform("shoot", ph.toFloat(), ((time / cycle).toLong() % 997).toFloat())
                 shader.setFloatUniform("intensity", intensity)
                 shader.setFloatUniform("style", style)
                 shader.setFloatUniform("scan", if (look.backdrop.scanlines) 1f else 0f)
@@ -310,7 +387,8 @@ private fun ShaderBackdrop(shader: RuntimeShader, intensity: Float) {
 
 @Composable
 private fun CanvasBackdrop(intensity: Float) {
-    val t = rememberBackdropTime()
+    val td = rememberBackdropTime()
+    val t = (td % 3600.0).toFloat() // only for the slow decorative motions below
     val style = backdropStyle()
     val a = Nx.Cyan
     val a2 = Nx.Magenta
@@ -354,9 +432,9 @@ private fun CanvasBackdrop(intensity: Float) {
                 for (st in stars) {
                     val depth = st[2] // 0 far .. 2 near
                     val speed = 0.004f + depth * 0.007f
-                    val x = ((st[0] - t * speed) % 1f + 1f) % 1f * size.width
+                    val x = (((st[0] - (td * speed) % 1.0) % 1.0 + 1.0) % 1.0).toFloat() * size.width
                     val y = st[1] * size.height
-                    val tw = 0.55f + 0.45f * sin(t * (0.8f + st[4]) + st[3])
+                    val tw = 0.55f + 0.45f * sin(((td * (0.8f + st[4])) % (2 * Math.PI)).toFloat() + st[3])
                     val radius = unit * (0.0016f + depth * 0.0011f) * st[4]
                     val col = if (st[3] > 5.6f) a2 else if (st[3] > 4.4f) a else Color.White
                     drawCircle(col.copy(alpha = (0.25f + depth * 0.22f) * tw * k.coerceAtMost(1.2f)), radius, Offset(x, y))
@@ -425,7 +503,8 @@ fun NeonClockDriver() {
         var prev = withFrameNanos { it }
         while (true) {
             withFrameNanos { now ->
-                NeonClock.time += (now - prev) / 1_000_000_000f * look.motion.speed
+                // Wrapped so a Float that runs for days never gets too coarse to advance.
+                NeonClock.time = (NeonClock.time + (now - prev) / 1_000_000_000f * look.motion.speed) % 3600f
                 prev = now
             }
         }
