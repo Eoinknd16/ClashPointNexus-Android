@@ -54,7 +54,8 @@ class Updater(private val context: Context) {
 
     /** Auto-check at most every 6 hours. */
     suspend fun checkIfDue() {
-        if (System.currentTimeMillis() - prefs.getLong("lastCheck", 0) > 6 * 3_600_000L) check()
+        val every = if (BuildConfig.FLAVOR == "tv") 3_600_000L else 6 * 3_600_000L
+        if (System.currentTimeMillis() - prefs.getLong("lastCheck", 0) > every) check()
     }
 
     suspend fun check(): UpdateState {

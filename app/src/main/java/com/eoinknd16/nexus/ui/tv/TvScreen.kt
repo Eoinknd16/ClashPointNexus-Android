@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
@@ -208,7 +209,10 @@ fun TvScreen() {
                 HeaderIcon(if (editing) Icons.Filled.Check else Icons.Filled.Edit, if (editing) "Done" else "Edit rows", if (editing) Nx.Lime else Nx.Cyan) { editing = !editing }
                 HeaderIcon(Icons.Filled.Search, "Search") { nav.navigate(Routes.SEARCH) }
                 HeaderIcon(Icons.Filled.Extension, "Addons") { nav.navigate(Routes.ADDONS) }
+                HeaderIcon(Icons.Filled.Settings, "Settings") { nav.navigate(Routes.SETTINGS) }
             }
+            // New version on GitHub: same banner as the phone home screen, remote-friendly.
+            Box(Modifier.padding(horizontal = 16.dp)) { com.eoinknd16.nexus.ui.update.UpdateBanner() }
             Row(
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
