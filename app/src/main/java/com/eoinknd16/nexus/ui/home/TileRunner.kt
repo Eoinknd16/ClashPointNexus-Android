@@ -33,6 +33,7 @@ val SCREEN_TARGETS = listOf(
     "search" to "Search movies & shows",
     "pc" to "PC remote",
     "spotify" to "Spotify control centre",
+    "markets" to "Markets (trades & journal)",
     "setups" to "Saved setups",
     "apps" to "App drawer",
     "settings" to "Settings",
@@ -74,6 +75,7 @@ fun screenRoute(key: String): String? = when (key) {
     "customize" -> Routes.CUSTOMIZE
     "addons" -> Routes.ADDONS
     "spotify" -> Routes.SPOTIFY
+    "markets" -> Routes.MARKETS
     "setups" -> Routes.SETUPS
     else -> null
 }

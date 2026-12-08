@@ -105,10 +105,13 @@ open class MainActivity : ComponentActivity() {
      * foreground home app -- Android delivers that as a new HOME intent. */
     private val homePressed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val openSpotify = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
+    /** nexus://markets: tapping a Markets notification. */
+    private val openMarkets = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent?.data?.let { it.scheme == "nexus" && it.host == "spotify" } == true) openSpotify.tryEmit(Unit)
+        if (intent?.data?.let { it.scheme == "nexus" && it.host == "markets" } == true) openMarkets.tryEmit(Unit)
         enableEdgeToEdge()
         setContent {
             // "My phone wallpaper" backdrop: let the real wallpaper show through the window (optionally blurred).
@@ -119,6 +122,11 @@ open class MainActivity : ComponentActivity() {
                 // nexus://spotify (the "Back to Nexus" link after Spotify sign-in).
                 LaunchedEffect(Unit) {
                     openSpotify.collect { if (nav.currentDestination?.route != Routes.SPOTIFY) nav.navigate(Routes.SPOTIFY) }
+                }
+                LaunchedEffect(Unit) {
+                    openMarkets.collect {
+                        if (nav.currentDestination?.route != Routes.MARKETS) nav.navigate(Routes.MARKETS)
+                    }
                 }
                 LaunchedEffect(Unit) {
                     homePressed.collect {
@@ -162,6 +170,7 @@ open class MainActivity : ComponentActivity() {
                         composable(Routes.CUSTOMIZE) { CustomizeScreen() }
                         composable(Routes.SPOTIFY) { com.eoinknd16.nexus.ui.spotify.SpotifyScreen() }
                         composable(Routes.SETUPS) { com.eoinknd16.nexus.ui.settings.SetupsScreen() }
+                        composable(Routes.MARKETS) { com.eoinknd16.nexus.ui.markets.MarketsScreen() }
                     }
                     com.eoinknd16.nexus.ui.NightVeil()
                     com.eoinknd16.nexus.ui.UndoBar()
@@ -210,6 +219,7 @@ open class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.data?.let { it.scheme == "nexus" && it.host == "spotify" } == true) { openSpotify.tryEmit(Unit); return }
+        if (intent.data?.let { it.scheme == "nexus" && it.host == "markets" } == true) { openMarkets.tryEmit(Unit); return }
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
             homePressed.tryEmit(Unit)
             com.eoinknd16.nexus.look.HomePager.home()

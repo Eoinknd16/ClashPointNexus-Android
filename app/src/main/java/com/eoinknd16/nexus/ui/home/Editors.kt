@@ -398,6 +398,14 @@ private fun BlockEditor(block: HomeBlock, onDismiss: () -> Unit, onEdit: (HomeEd
                 NexusButton("Restart the progress from now", accent = Nx.Muted) { set(block.copy(startedAt = System.currentTimeMillis())) }
                 ToggleRow("Inside a panel", block.framed) { set(block.copy(framed = it)) }
             }
+            is HomeBlock.Markets -> {
+                TextRow("Heading", block.title) { set(block.copy(title = it)) }
+                SliderRow("Signals shown", block.maxItems.toFloat(), 1f..8f, { "${it.roundToInt()}" }) { set(block.copy(maxItems = it.roundToInt())) }
+                ToggleRow("Hot tickers row", block.showHot, "Stocks bought by more than one group lately") { set(block.copy(showHot = it)) }
+                ToggleRow("Move since disclosed", block.showPerf) { set(block.copy(showPerf = it)) }
+                ToggleRow("Inside a panel", block.framed) { set(block.copy(framed = it)) }
+                Text("Server, token and notifications: open Markets and tap the gear.", style = MaterialTheme.typography.labelSmall, color = Nx.Muted)
+            }
             is HomeBlock.Photo -> {
                 SliderRow("Height", block.heightDp, 60f..500f, { "${it.roundToInt()}dp" }) { set(block.copy(heightDp = it)) }
                 TextRow("Caption", block.caption) { set(block.copy(caption = it)) }
