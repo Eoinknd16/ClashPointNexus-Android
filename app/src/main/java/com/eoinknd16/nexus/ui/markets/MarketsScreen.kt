@@ -1,0 +1,742 @@
+package com.eoinknd16.nexus.ui.markets
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.eoinknd16.nexus.core.Http
+import com.eoinknd16.nexus.core.HttpException
+import com.eoinknd16.nexus.core.describe
+import com.eoinknd16.nexus.markets.JournalReport
+import com.eoinknd16.nexus.markets.MarketEvent
+import com.eoinknd16.nexus.markets.MarketsPrefs
+import com.eoinknd16.nexus.markets.Position
+import com.eoinknd16.nexus.markets.SOURCE_LABELS
+import com.eoinknd16.nexus.markets.SignalBacktest
+import com.eoinknd16.nexus.markets.SignalStats
+import com.eoinknd16.nexus.markets.SourceBacktest
+import com.eoinknd16.nexus.markets.TickerInfo
+import com.eoinknd16.nexus.markets.Trade
+import com.eoinknd16.nexus.markets.TradeIn
+import com.eoinknd16.nexus.ui.ScreenHeader
+import com.eoinknd16.nexus.ui.appContainer
+import com.eoinknd16.nexus.ui.fx.HoloPanel
+import com.eoinknd16.nexus.ui.fx.HudLabel
+import com.eoinknd16.nexus.ui.fx.NexusBackdrop
+import com.eoinknd16.nexus.ui.fx.NexusButton
+import com.eoinknd16.nexus.ui.theme.Nx
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private enum class Tab(val label: String) { Feed("Feed"), Hot("Hot"), Journal("My trades"), Learn("Learn") }
+
+const val DISCLAIMER = "Info only, not financial advice. Every trade here was disclosed after it happened, often weeks later."
+
+/** Draft for the add/edit trade dialog. */
+data class TradeDraft(
+    val id: Long? = null,
+    val ticker: String = "",
+    val side: String = "buy",
+    val qty: String = "",
+    val price: String = "",
+    val currency: String = "USD",
+    val fees: String = "0",
+    val date: String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
+    val signal: String = "own",
+    val eventId: String? = null,
+    val note: String = "",
+) {
+    companion object {
+        fun from(t: Trade) = TradeDraft(t.id, t.ticker, t.side, t.qty.clean(), t.price.clean(), t.currency ?: "USD",
+            t.fees.clean(), t.tradedOn, t.signal, t.eventId, t.note.orEmpty())
+
+        fun fromEvent(e: MarketEvent) = TradeDraft(ticker = e.ticker.orEmpty(), signal = e.source.takeIf { it in SOURCE_LABELS } ?: "other",
+            eventId = e.id, price = e.sinceDisclosed?.price?.clean().orEmpty(), currency = e.sinceDisclosed?.currency ?: "USD")
+    }
+}
+
+private fun Double.clean(): String = if (this % 1.0 == 0.0) toLong().toString() else toString()
+fun pct(v: Double?): String = if (v == null) "–" else (if (v >= 0) "+" else "") + "%.1f%%".format(v)
+fun pctColor(v: Double?): Color = when { v == null -> Nx.Muted; v > 0 -> Nx.Lime; v < 0 -> Nx.Danger; else -> Nx.Muted }
+fun scoreColor(s: Int): Color = when { s >= 75 -> Nx.Magenta; s >= 50 -> Nx.Cyan; else -> Nx.Muted }
+
+@Composable
+fun MarketsScreen() {
+    val c = appContainer()
+    val m = c.markets
+    val prefs by m.prefs.state.collectAsStateWithLifecycle()
+    var tab by remember { mutableStateOf(Tab.Feed) }
+    var showSettings by remember { mutableStateOf(false) }
+    var openTicker by remember { mutableStateOf<String?>(null) }
+    var draft by remember { mutableStateOf<TradeDraft?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+
+    NexusBackdrop(intensity = 0.6f) {
+        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            ScreenHeader("Markets", if (prefs.ready) "politicians · insiders · funds · you" else "not set up") {
+                IconBtn(Icons.Filled.Refresh) { reload++ }
+                IconBtn(Icons.Filled.Settings) { showSettings = true }
+            }
+            if (!prefs.ready) {
+                SetupPanel(prefs) { showSettings = true }
+                return@Column
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Tab.entries.forEach { t -> Chip(t.label, tab == t) { tab = t } }
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.weight(1f)) {
+                when (tab) {
+                    Tab.Feed -> FeedTab(reload, onTicker = { openTicker = it }, onLog = { draft = TradeDraft.fromEvent(it) })
+                    Tab.Hot -> HotTab(reload, onTicker = { openTicker = it }, onLog = { draft = TradeDraft.fromEvent(it) })
+                    Tab.Journal -> JournalTab(reload, onTicker = { openTicker = it }, onEdit = { draft = it })
+                    Tab.Learn -> LearnTab(reload)
+                }
+            }
+        }
+    }
+    if (showSettings) SettingsDialog(prefs) { showSettings = false; reload++ }
+    openTicker?.let { sym -> TickerDialog(sym, onClose = { openTicker = null }, onLog = { draft = it }) }
+    draft?.let { d -> TradeDialog(d, onDone = { saved -> draft = null; if (saved) { reload++; tab = Tab.Journal } }) }
+}
+
+// ---- small pieces ------------------------------------------------------------------------------
+
+@Composable
+fun Chip(label: String, selected: Boolean, color: Color = Nx.Cyan, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        Modifier.clip(shape).background(if (selected) color.copy(alpha = 0.22f) else Color.Transparent)
+            .border(1.dp, if (selected) color else Nx.Line, shape).clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    ) { Text(label, color = if (selected) color else Nx.Muted, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) }
+}
+
+@Composable
+private fun IconBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Nx.Cyan.copy(alpha = 0.08f)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = Nx.Cyan)
+    }
+}
+
+@Composable
+fun ScorePill(score: Int) {
+    val col = scoreColor(score)
+    Box(Modifier.background(col.copy(alpha = 0.18f), RoundedCornerShape(6.dp)).border(1.dp, col.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp)) {
+        Text("$score", color = col, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun Badge(text: String, color: Color = Nx.Muted) {
+    Text(text, color = color, fontSize = 11.sp, modifier = Modifier.border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+}
+
+@Composable
+private fun Loading() = Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+    CircularProgressIndicator(color = Nx.Cyan, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+}
+
+@Composable
+private fun ErrorText(msg: String) = Text(msg, color = Nx.Danger, modifier = Modifier.padding(16.dp))
+
+/** Loads [load] whenever [key] changes; shows a spinner and errors. */
+@Composable
+private fun <T> loader(key: Any, load: suspend () -> T): Triple<T?, String?, Boolean> {
+    var data by remember { mutableStateOf<T?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(true) }
+    LaunchedEffect(key) {
+        busy = true
+        runCatching { load() }.onSuccess { data = it; err = null }.onFailure { err = it.message ?: it.describe() }
+        busy = false
+    }
+    return Triple(data, err, busy)
+}
+
+@Composable
+fun EventCard(e: MarketEvent, onTicker: (String) -> Unit, onLog: (MarketEvent) -> Unit) {
+    var open by remember(e.id) { mutableStateOf(false) }
+    val uri = LocalUriHandler.current
+    HoloPanel(Modifier.fillMaxWidth().clickable { open = !open }, padding = 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ScorePill(e.score)
+            Spacer(Modifier.width(8.dp))
+            Badge(SOURCE_LABELS[e.source] ?: e.source)
+            Spacer(Modifier.width(6.dp))
+            e.t212?.let { Badge(if (it.available) "on T212" else "not on T212", if (it.available) Nx.Lime else Nx.Muted) }
+            Spacer(Modifier.weight(1f))
+            e.sinceDisclosed?.changePct?.let { Text(pct(it), color = pctColor(it), fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(e.title, color = Nx.Text, fontSize = 15.sp, maxLines = if (open) 6 else 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            listOfNotNull(e.tradedOn?.let { "traded $it" }, e.disclosedOn?.let { "disclosed $it" }).joinToString(" · "),
+            color = Nx.Muted, fontSize = 12.sp,
+        )
+        if (open) {
+            Spacer(Modifier.height(6.dp))
+            e.reasons.forEach { Text("• $it", color = Nx.Text.copy(alpha = 0.85f), fontSize = 13.sp) }
+            e.sinceDisclosed?.let { p ->
+                if (p.fromPrice != null && p.price != null) Text("${p.fromPrice} → ${p.price} ${p.currency.orEmpty()} since it was disclosed", color = Nx.Muted, fontSize = 12.sp)
+            }
+            e.d("credit")?.let { Text(it, color = Nx.Muted, fontSize = 11.sp) }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                e.ticker?.let { t -> NexusButton(t) { onTicker(t) } }
+                if (e.ticker != null) NexusButton("Log trade", accent = Nx.Lime) { onLog(e) }
+                e.url?.let { u -> NexusButton("Filing", accent = Nx.Muted) { runCatching { uri.openUri(u) } } }
+            }
+        }
+    }
+}
+
+// ---- tabs ----------------------------------------------------------------------------------------
+
+@Composable
+private fun FeedTab(reload: Int, onTicker: (String) -> Unit, onLog: (MarketEvent) -> Unit) {
+    val m = appContainer().markets
+    var source by remember { mutableStateOf<String?>(null) }
+    var minScore by remember { mutableIntStateOf(0) }
+    val (feed, err, busy) = loader(Triple(reload, source, minScore)) { m.feed(source, minScore) }
+    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip("All", source == null) { source = null }
+                listOf("congress", "insider", "fund", "trump").forEach { s -> Chip(SOURCE_LABELS[s]!!, source == s) { source = s } }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0 to "Any score", 50 to "50+", 70 to "70+", 85 to "85+").forEach { (v, l) -> Chip(l, minScore == v, Nx.Magenta) { minScore = v } }
+            }
+            // Bargo's free licence asks for a visible credit near the top wherever its data is shown.
+            Text(feed?.credit ?: "Congress data: Bargo (bargo.ai/free-apis/congress)", color = Nx.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+        if (busy && feed == null) item { Loading() }
+        err?.let { item { ErrorText(it) } }
+        feed?.let { f ->
+            if (f.items.isEmpty()) item { Text("Nothing yet. The server fills up over the first few hours.", color = Nx.Muted) }
+            items(f.items, key = { it.id }) { e -> EventCard(e, onTicker, onLog) }
+            item { Text(DISCLAIMER, color = Nx.Muted, fontSize = 11.sp) }
+        }
+    }
+}
+
+@Composable
+private fun HotTab(reload: Int, onTicker: (String) -> Unit, onLog: (MarketEvent) -> Unit) {
+    val m = appContainer().markets
+    val (s, err, busy) = loader(reload) { m.loadSummary() }
+    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (busy && s == null) item { Loading() }
+        err?.let { item { ErrorText(it) } }
+        s?.let { sum ->
+            item { HudLabel("Bought by more than one group · 30 days") }
+            item {
+                if (sum.hot.isEmpty()) Text("No overlaps yet.", color = Nx.Muted)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    sum.hot.forEach { h ->
+                        HoloPanel(Modifier.width(110.dp).clickable { onTicker(h.ticker) }, padding = 10.dp, accent = if (h.sources > 1) Nx.Magenta else Nx.Cyan) {
+                            Text(h.ticker, color = Nx.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text("${h.sources} group${if (h.sources > 1) "s" else ""} · ${h.n} buys", color = Nx.Muted, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+            item { HudLabel("Top this week") }
+            items(sum.top, key = { it.id }) { e -> EventCard(e, onTicker, onLog) }
+            item {
+                val counts = sum.counts.entries.joinToString(" · ") { "${SOURCE_LABELS[it.key] ?: it.key}: ${it.value}" }
+                Text("This week: $counts", color = Nx.Muted, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatsRow(label: String, s: SignalStats) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color = Nx.Text, fontWeight = FontWeight.SemiBold)
+            Text("${s.positions} positions · ${s.winRatePct.toInt()}% winners · ${s.avgDaysHeld.toInt()} days avg", color = Nx.Muted, fontSize = 12.sp)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(pct(s.avgReturnPct), color = pctColor(s.avgReturnPct), fontWeight = FontWeight.Bold)
+            s.avgVsSpyPct?.let { Text("${pct(it)} vs S&P", color = pctColor(it), fontSize = 11.sp) }
+        }
+    }
+}
+
+@Composable
+private fun PositionRow(p: Position, onTicker: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onTicker(p.ticker) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("${p.ticker} · ${p.qty.clean()} @ ${p.entryPrice?.clean() ?: "?"}", color = Nx.Text, fontWeight = FontWeight.SemiBold)
+            val tail = if (p.status == "open") "open ${p.days} days" else "sold ${p.closed} at ${p.exit?.clean()} after ${p.days} days"
+            Text("${SOURCE_LABELS[p.signal] ?: p.signal} · $tail", color = Nx.Muted, fontSize = 12.sp)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(pct(p.returnPct), color = pctColor(p.returnPct), fontWeight = FontWeight.Bold)
+            p.vsSpyPct?.let { Text("${pct(it)} vs S&P", color = pctColor(it), fontSize = 11.sp) }
+        }
+    }
+}
+
+@Composable
+private fun JournalTab(reload: Int, onTicker: (String) -> Unit, onEdit: (TradeDraft) -> Unit) {
+    val m = appContainer().markets
+    val scope = rememberCoroutineScope()
+    var local by remember { mutableIntStateOf(0) }
+    val (r, err, busy) = loader(reload to local) { m.journal() }
+    var confirmDelete by remember { mutableStateOf<Trade?>(null) }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(contentPadding = PaddingValues(12.dp, 12.dp, 12.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (busy && r == null) item { Loading() }
+            err?.let { item { ErrorText(it) } }
+            r?.let { rep ->
+                if (rep.trades.isEmpty()) item {
+                    HoloPanel(Modifier.fillMaxWidth()) {
+                        Text("Log the trades you make on Trading 212", color = Nx.Text, fontWeight = FontWeight.SemiBold)
+                        Text("Add each buy and sell with the price you got. Use \"Log trade\" on a feed item to link a trade to the signal that prompted it, so Nexus can show which signals work for you.", color = Nx.Muted, fontSize = 13.sp)
+                    }
+                }
+                rep.overall?.let { o -> item { HoloPanel(Modifier.fillMaxWidth()) { HudLabel("Overall"); StatsRow("All my trades", o); Text("P/L ${"%.2f".format(o.pnl)} (mixed currencies)", color = Nx.Muted, fontSize = 11.sp) } } }
+                rep.warnings.forEach { w -> item { Text(w, color = Nx.Amber, fontSize = 13.sp) } }
+                if (rep.open.isNotEmpty()) item { HoloPanel(Modifier.fillMaxWidth()) { HudLabel("Open"); rep.open.forEach { PositionRow(it, onTicker) } } }
+                if (rep.closed.isNotEmpty()) item { HoloPanel(Modifier.fillMaxWidth()) { HudLabel("Closed"); rep.closed.reversed().forEach { PositionRow(it, onTicker) } } }
+                if (rep.trades.isNotEmpty()) item {
+                    HoloPanel(Modifier.fillMaxWidth()) {
+                        HudLabel("Trade log")
+                        rep.trades.reversed().forEach { t ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("${t.tradedOn} · ${t.side.uppercase()} ${t.qty.clean()} ${t.ticker} @ ${t.price.clean()} ${t.currency.orEmpty()}", color = Nx.Text, fontSize = 14.sp)
+                                    val sub = listOfNotNull(SOURCE_LABELS[t.signal], t.note?.takeIf { it.isNotBlank() }).joinToString(" · ")
+                                    if (sub.isNotBlank()) Text(sub, color = Nx.Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                                IconBtn(Icons.Filled.Edit) { onEdit(TradeDraft.from(t)) }
+                                Spacer(Modifier.width(6.dp))
+                                IconBtn(Icons.Filled.Delete) { confirmDelete = t }
+                            }
+                        }
+                    }
+                }
+                rep.note?.let { item { Text(it, color = Nx.Muted, fontSize = 11.sp) } }
+            }
+        }
+        NexusButton("Add trade", Modifier.align(Alignment.BottomEnd).padding(16.dp), icon = Icons.Filled.Add, filled = true) { onEdit(TradeDraft()) }
+    }
+    confirmDelete?.let { t ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("Delete this trade?") },
+            text = { Text("${t.side} ${t.qty.clean()} ${t.ticker} on ${t.tradedOn}") },
+            confirmButton = { TextButton({ scope.launch { runCatching { m.deleteTrade(t.id) }; local++ }; confirmDelete = null }) { Text("Delete") } },
+            dismissButton = { TextButton({ confirmDelete = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun BacktestRow(label: String, b: SourceBacktest) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color = Nx.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${b.n} signals · beat the S&P ${b.beatSpyPct90?.toInt() ?: "–"}% of the time (90 days)", color = Nx.Muted, fontSize = 12.sp)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text("30d ${pct(b.avgExcess30)}", color = pctColor(b.avgExcess30), fontSize = 13.sp)
+            Text("90d ${pct(b.avgExcess90)}", color = pctColor(b.avgExcess90), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun LearnTab(reload: Int) {
+    val c = appContainer()
+    val m = c.markets
+    val ai by c.aiPrefs.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val (data, err, busy) = loader(reload) { m.journal() to runCatching { m.signalStats() }.getOrNull() }
+    var review by remember { mutableStateOf<String?>(null) }
+    var reviewing by remember { mutableStateOf(false) }
+    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (busy && data == null) item { Loading() }
+        err?.let { item { ErrorText(it) } }
+        data?.let { (rep, sig) ->
+            item {
+                HoloPanel(Modifier.fillMaxWidth()) {
+                    HudLabel("What your trades say")
+                    rep.insights.forEach { Text("• $it", color = Nx.Text, fontSize = 14.sp, modifier = Modifier.padding(vertical = 3.dp)) }
+                }
+            }
+            if (rep.bySignal.isNotEmpty()) item {
+                HoloPanel(Modifier.fillMaxWidth()) {
+                    HudLabel("Your results by signal")
+                    rep.bySignal.entries.sortedByDescending { it.value.avgReturnPct }.forEach { (k, v) -> StatsRow(SOURCE_LABELS[k] ?: k, v) }
+                }
+            }
+            item {
+                HoloPanel(Modifier.fillMaxWidth(), accent = Nx.Magenta) {
+                    HudLabel("Coach review", color = Nx.Magenta)
+                    when {
+                        !ai.claudeReady -> Text("Add your Claude API key in Nexus Settings > Ask Nexus to get a written review of your trading.", color = Nx.Muted, fontSize = 13.sp)
+                        reviewing -> Loading()
+                        review != null -> Text(review!!, color = Nx.Text, fontSize = 14.sp)
+                        else -> Text("Claude reads your journal stats and the signal results below and points out patterns: what's working, what to stop doing, what to track next.", color = Nx.Muted, fontSize = 13.sp)
+                    }
+                    if (ai.claudeReady && !reviewing) {
+                        Spacer(Modifier.height(8.dp))
+                        NexusButton(if (review == null) "Review my trading" else "Review again", accent = Nx.Magenta) {
+                            reviewing = true
+                            scope.launch {
+                                review = runCatching { coachReview(ai.apiKey, ai.model, rep, sig) }.getOrElse { "Couldn't get a review: ${it.message}" }
+                                reviewing = false
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                HoloPanel(Modifier.fillMaxWidth()) {
+                    HudLabel("How the signals themselves did")
+                    if (sig == null || sig.pending || sig.bySource.isEmpty()) {
+                        Text("Worked out on the server twice a day once there's enough history. Check back tomorrow.", color = Nx.Muted, fontSize = 13.sp)
+                    } else {
+                        Text("Move after disclosure, minus the S&P 500 over the same days.", color = Nx.Muted, fontSize = 12.sp)
+                        sig.bySource.forEach { (k, v) -> BacktestRow(SOURCE_LABELS[k] ?: k, v) }
+                        Spacer(Modifier.height(6.dp)); HudLabel("By score")
+                        listOf("70+", "40-69", "under 40").forEach { k -> sig.byScore[k]?.let { BacktestRow("Score $k", it) } }
+                        if (sig.topActors.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp)); HudLabel("Best track records")
+                            sig.topActors.forEach { BacktestRow(it.actor ?: "?", it) }
+                        }
+                        sig.updated?.let { Text("Updated $it", color = Nx.Muted, fontSize = 11.sp) }
+                    }
+                }
+            }
+            item { Text(DISCLAIMER + " Past results don't predict future ones.", color = Nx.Muted, fontSize = 11.sp) }
+        }
+    }
+}
+
+/** Ask Claude (your own key) for a short, honest review of the journal. */
+private suspend fun coachReview(apiKey: String, model: String, rep: JournalReport, sig: SignalBacktest?): String {
+    val facts = buildJsonObject {
+        put("overall", Http.json.encodeToJsonElement(SignalStats.serializer(), rep.overall ?: SignalStats()))
+        put("by_signal", Http.json.encodeToJsonElement(MapSerializer(String.serializer(), SignalStats.serializer()), rep.bySignal))
+        put("open", Http.json.encodeToJsonElement(ListSerializer(Position.serializer()), rep.open))
+        put("closed", Http.json.encodeToJsonElement(ListSerializer(Position.serializer()), rep.closed.takeLast(40)))
+        put("insights", Http.json.encodeToJsonElement(ListSerializer(String.serializer()), rep.insights))
+        if (sig != null) put("signal_backtest", Http.json.encodeToJsonElement(SignalBacktest.serializer(), sig))
+    }
+    val body = buildJsonObject {
+        put("model", model)
+        put("max_tokens", 700)
+        put("system", "You review a retail investor's trade journal. They copy trades disclosed by US politicians, company insiders, big funds and Trump, " +
+            "and log their own trades. Be direct and specific, use their numbers, and flag small samples. Give 4-6 short bullet points: " +
+            "what's working, what isn't, habits to change, and what to track next. Don't recommend specific stocks to buy or sell, and don't promise returns.")
+        putJsonArray("messages") { add(buildJsonObject { put("role", "user"); put("content", "My journal data:\n$facts") }) }
+    }
+    val raw = try {
+        Http.postJson("https://api.anthropic.com/v1/messages", body.toString(),
+            mapOf("x-api-key" to apiKey.trim(), "anthropic-version" to "2023-06-01"), timeoutMs = 60_000)
+    } catch (e: HttpException) {
+        throw IllegalStateException(if (e.code == 401) "API key rejected" else "Claude error ${e.code}")
+    }
+    val content = Http.json.parseToJsonElement(raw).jsonObject["content"] as? JsonArray ?: return "No reply."
+    return content.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull }.joinToString("\n").ifBlank { "No reply." }
+}
+
+// ---- setup + settings ------------------------------------------------------------------------------
+
+@Composable
+private fun SetupPanel(prefs: MarketsPrefs, onSetup: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        HoloPanel(Modifier.fillMaxWidth()) {
+            Text("Connect your NexusMarkets server", color = Nx.Text, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            Text("Markets reads from the small server you run on your Oracle VPS. Enter its address (e.g. http://130.162.188.190:8787) and the API_TOKEN from its .env file.", color = Nx.Muted, fontSize = 13.sp)
+            Spacer(Modifier.height(12.dp))
+            NexusButton("Set up", filled = true) { onSetup() }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(DISCLAIMER, color = Nx.Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun SettingsDialog(prefs: MarketsPrefs, onClose: () -> Unit) {
+    val m = appContainer().markets
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    var url by remember { mutableStateOf(prefs.serverUrl) }
+    var token by remember { mutableStateOf(prefs.token) }
+    var notify by remember { mutableIntStateOf(prefs.notifyMinScore) }
+    var every by remember { mutableIntStateOf(prefs.pollMinutes) }
+    var test by remember { mutableStateOf<String?>(null) }
+    val askPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun save(then: () -> Unit = {}) = scope.launch {
+        m.prefs.update { it.copy(serverUrl = url.trim(), token = token.trim(), notifyMinScore = notify, pollMinutes = every) }
+        then()
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Markets settings") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(url, { url = it }, label = { Text("Server address") }, placeholder = { Text("http://130.162.188.190:8787") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(token, { token = it }, label = { Text("API token") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
+                Text("Notify me about new signals scoring", color = Nx.Muted, fontSize = 13.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "Off", 60 to "60+", 70 to "70+", 80 to "80+", 90 to "90+").forEach { (v, l) ->
+                        Chip(l, notify == v) {
+                            notify = v
+                            if (v > 0 && Build.VERSION.SDK_INT >= 33) askPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Check every", color = Nx.Muted, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(15, 30, 60, 120).forEach { v -> Chip("${v}m", every == v) { every = v } }
+                }
+                Spacer(Modifier.height(12.dp))
+                NexusButton("Test connection", accent = Nx.Muted) {
+                    test = "Testing…"
+                    save { scope.launch { test = runCatching { m.health(); "Connected ✓" }.getOrElse { "Failed: ${it.message ?: it.describe()}" } } }
+                }
+                test?.let { Text(it, color = if (it.startsWith("Connected")) Nx.Lime else Nx.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+            }
+        },
+        confirmButton = { TextButton({ save { onClose() } }) { Text("Save") } },
+        dismissButton = { TextButton(onClose) { Text("Cancel") } },
+    )
+}
+
+// ---- trade dialog ------------------------------------------------------------------------------------
+
+@Composable
+fun TradeDialog(start: TradeDraft, onDone: (saved: Boolean) -> Unit) {
+    val m = appContainer().markets
+    val scope = rememberCoroutineScope()
+    var d by remember { mutableStateOf(start) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val num = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+    AlertDialog(
+        onDismissRequest = { onDone(false) },
+        title = { Text(if (d.id == null) "Log a trade" else "Edit trade") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip("Buy", d.side == "buy", Nx.Lime) { d = d.copy(side = "buy") }
+                    Chip("Sell", d.side == "sell", Nx.Danger) { d = d.copy(side = "sell") }
+                }
+                OutlinedTextField(d.ticker, { d = d.copy(ticker = it.uppercase().trim()) }, label = { Text("Ticker (e.g. NVDA)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(d.qty, { d = d.copy(qty = it) }, label = { Text("Shares") }, singleLine = true, keyboardOptions = num, modifier = Modifier.weight(1f))
+                    OutlinedTextField(d.price, { d = d.copy(price = it) }, label = { Text("Price each") }, singleLine = true, keyboardOptions = num, modifier = Modifier.weight(1f))
+                }
+                Text("Price in the stock's own currency (what T212 shows on the order).", color = Nx.Muted, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 4.dp)) {
+                    listOf("USD", "EUR", "GBP").forEach { cur -> Chip(cur, d.currency == cur) { d = d.copy(currency = cur) } }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(d.date, { d = d.copy(date = it) }, label = { Text("Date (yyyy-mm-dd)") }, singleLine = true, modifier = Modifier.weight(1.4f))
+                    OutlinedTextField(d.fees, { d = d.copy(fees = it) }, label = { Text("Fees") }, singleLine = true, keyboardOptions = num, modifier = Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("What made you take it?", color = Nx.Muted, fontSize = 13.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("congress", "insider", "fund", "trump", "news", "own", "other").forEach { s ->
+                        Chip(SOURCE_LABELS[s]!!, d.signal == s, Nx.Magenta) { d = d.copy(signal = s, eventId = if (s == start.signal) start.eventId else null) }
+                    }
+                }
+                if (d.eventId != null) Text("Linked to the feed item you logged it from.", color = Nx.Muted, fontSize = 11.sp)
+                OutlinedTextField(d.note, { d = d.copy(note = it) }, label = { Text("Why / plan (optional)") }, modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp))
+                err?.let { Text(it, color = Nx.Danger, fontSize = 13.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !saving, onClick = {
+                val qty = d.qty.replace(',', '.').toDoubleOrNull()
+                val price = d.price.replace(',', '.').toDoubleOrNull()
+                val fees = d.fees.replace(',', '.').ifBlank { "0" }.toDoubleOrNull()
+                err = when {
+                    d.ticker.isBlank() -> "Enter a ticker"
+                    qty == null || qty <= 0 -> "Enter how many shares"
+                    price == null || price <= 0 -> "Enter the price"
+                    fees == null || fees < 0 -> "Fees should be a number"
+                    !Regex("""\d{4}-\d{2}-\d{2}""").matches(d.date.trim()) -> "Date as yyyy-mm-dd"
+                    else -> null
+                }
+                if (err != null) return@TextButton
+                val t = TradeIn(d.ticker, d.side, qty!!, price!!, d.currency, fees!!, d.date.trim(), d.signal, d.eventId, d.note.ifBlank { null })
+                saving = true
+                scope.launch {
+                    runCatching { if (d.id == null) m.addTrade(t) else m.editTrade(d.id!!, t) }
+                        .onSuccess { onDone(true) }
+                        .onFailure { err = it.message ?: it.describe(); saving = false }
+                }
+            }) { Text(if (saving) "Saving…" else "Save") }
+        },
+        dismissButton = { TextButton({ onDone(false) }) { Text("Cancel") } },
+    )
+}
+
+// ---- ticker detail ---------------------------------------------------------------------------------
+
+@Composable
+fun Sparkline(values: List<Float>, modifier: Modifier = Modifier) {
+    if (values.size < 2) return
+    val up = values.last() >= values.first()
+    val col = if (up) Nx.Lime else Nx.Danger
+    Canvas(modifier) {
+        val min = values.min(); val max = values.max(); val span = (max - min).takeIf { it > 0 } ?: 1f
+        val path = Path()
+        values.forEachIndexed { i, v ->
+            val x = size.width * i / (values.size - 1)
+            val y = size.height - (v - min) / span * size.height
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, col, style = Stroke(2.dp.toPx()))
+        drawCircle(col, 3.dp.toPx(), Offset(size.width, size.height - (values.last() - min) / span * size.height))
+    }
+}
+
+@Composable
+private fun TickerDialog(symbol: String, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) {
+    val m = appContainer().markets
+    val uri = LocalUriHandler.current
+    val (info, err, busy) = loader(symbol) { m.ticker(symbol) }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Nx.Void.copy(alpha = 0.97f)).statusBarsPadding().navigationBarsPadding()) {
+            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(symbol, color = Nx.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                            info?.quote?.name?.let { Text(it, color = Nx.Muted, fontSize = 13.sp) }
+                        }
+                        IconBtn(Icons.Filled.Close) { onClose() }
+                    }
+                }
+                if (busy && info == null) item { Loading() }
+                err?.let { item { ErrorText(it) } }
+                info?.let { t -> tickerBody(t, uri, onLog, onClose) }
+            }
+        }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.tickerBody(
+    t: TickerInfo, uri: androidx.compose.ui.platform.UriHandler, onLog: (TradeDraft) -> Unit, onClose: () -> Unit,
+) {
+    item {
+        HoloPanel(Modifier.fillMaxWidth()) {
+            val q = t.quote
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("${q?.price ?: "–"} ${q?.currency.orEmpty()}", color = Nx.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(10.dp))
+                val now = q?.price
+                val prev = q?.prevClose
+                val day = if (now != null && prev != null && prev != 0.0) (now / prev - 1) * 100 else null
+                Text(pct(day) + " today", color = pctColor(day), fontSize = 14.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Sparkline(t.closes, Modifier.fillMaxWidth().height(90.dp))
+            Text("1 year", color = Nx.Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(6.dp))
+            when {
+                t.t212 == null -> Text("Add a T212 key on the server to see if it's on Trading 212.", color = Nx.Muted, fontSize = 12.sp)
+                t.t212.available -> Text("On Trading 212 as ${t.t212.ticker}", color = Nx.Lime, fontSize = 13.sp)
+                else -> Text("Not found on Trading 212", color = Nx.Amber, fontSize = 13.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            NexusButton("Log a trade in ${t.symbol}", accent = Nx.Lime) {
+                onClose(); onLog(TradeDraft(ticker = t.symbol, price = t.quote?.price?.toString().orEmpty(), currency = t.quote?.currency ?: "USD"))
+            }
+        }
+    }
+    if (t.events.isNotEmpty()) {
+        item { HudLabel("Who's been trading it") }
+        items(t.events, key = { it.id }) { e ->
+            Column(Modifier.fillMaxWidth().clickable { e.url?.let { runCatching { uri.openUri(it) } } }.padding(vertical = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ScorePill(e.score); Spacer(Modifier.width(8.dp))
+                    Text(e.title, color = Nx.Text, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Text(listOfNotNull(e.disclosedOn?.let { "disclosed $it" }, e.sinceDisclosed?.changePct?.let { "${pct(it)} since" }).joinToString(" · "), color = Nx.Muted, fontSize = 12.sp)
+            }
+        }
+    }
+    if (t.news.isNotEmpty()) {
+        item { HudLabel("Headlines") }
+        items(t.news) { n ->
+            Column(Modifier.fillMaxWidth().clickable { n.url?.let { runCatching { uri.openUri(it) } } }.padding(vertical = 4.dp)) {
+                Text(n.title.orEmpty(), color = Nx.Text, fontSize = 14.sp)
+                Text(listOfNotNull(n.source, n.published?.take(10)).joinToString(" · "), color = Nx.Muted, fontSize = 11.sp)
+            }
+        }
+    }
+    item { Text(DISCLAIMER, color = Nx.Muted, fontSize = 11.sp) }
+}
