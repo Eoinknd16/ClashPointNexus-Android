@@ -400,6 +400,7 @@ private fun BlockEditor(block: HomeBlock, onDismiss: () -> Unit, onEdit: (HomeEd
             }
             is HomeBlock.Markets -> {
                 TextRow("Heading", block.title) { set(block.copy(title = it)) }
+                ToggleRow("Today's picks", block.showPicks, "Up to 5 stocks that cleared every check today") { set(block.copy(showPicks = it)) }
                 ToggleRow("Watchlist with prices", block.showWatchlist) { set(block.copy(showWatchlist = it)) }
                 if (block.showWatchlist) {
                     TextRow("Watchlist tickers", block.watchlist, "SPY,NVDA,AAPL") { set(block.copy(watchlist = it.uppercase())) }

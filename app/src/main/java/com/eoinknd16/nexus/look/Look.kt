@@ -556,6 +556,8 @@ sealed class HomeBlock {
         /** Also show stocks you hold (open positions in your trade journal). */
         val includeHoldings: Boolean = true,
         val showSignals: Boolean = true,
+        /** Today's daily picks at the top. */
+        val showPicks: Boolean = true,
     ) : HomeBlock()
 
     val kindLabel: String

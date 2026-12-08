@@ -49,6 +49,9 @@ data class MarketsPrefs(
     /** created_at of the newest item already notified about (server time, seconds). */
     val lastNotified: Double = 0.0,
     val lastSeenFeed: Double = 0.0,
+    /** Notify when the daily picks are ready. */
+    val notifyPicks: Boolean = true,
+    val lastPicksDay: String = "",
 ) {
     val ready: Boolean get() = serverUrl.isNotBlank()
 }
@@ -195,6 +198,50 @@ data class Review(
     @kotlinx.serialization.SerialName("signals_90d") val signals90d: Int = 0,
     val note: String? = null,
 )
+
+@Serializable
+data class Pick(
+    val ticker: String,
+    val name: String? = null,
+    val score: Int = 0,
+    val verdict: String = "",
+    val price: Double? = null,
+    val reasons: List<String> = emptyList(),
+)
+
+@Serializable
+data class Rejected(val ticker: String, val score: Int = 0, val why: String = "")
+
+@Serializable
+data class PicksToday(
+    val day: String? = null,
+    val picks: List<Pick> = emptyList(),
+    val considered: Int = 0,
+    val rejected: List<Rejected> = emptyList(),
+    val pending: Boolean = false,
+)
+
+@Serializable
+data class PastPick(
+    val day: String,
+    val ticker: String,
+    val score: Int = 0,
+    val price: Double? = null,
+    @kotlinx.serialization.SerialName("return_pct") val returnPct: Double? = null,
+    @kotlinx.serialization.SerialName("spy_pct") val spyPct: Double? = null,
+)
+
+@Serializable
+data class PickTrack(
+    val history: List<PastPick> = emptyList(),
+    val judged: Int = 0,
+    @kotlinx.serialization.SerialName("beat_spy") val beatSpy: Int = 0,
+    @kotlinx.serialization.SerialName("avg_return_pct") val avgReturnPct: Double? = null,
+    @kotlinx.serialization.SerialName("avg_spy_pct") val avgSpyPct: Double? = null,
+)
+
+@Serializable
+data class PicksResponse(val today: PicksToday = PicksToday(), val track: PickTrack = PickTrack())
 
 @Serializable
 data class SearchHit(val symbol: String, val name: String? = null)
@@ -386,6 +433,8 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
     val error = MutableStateFlow<String?>(null)
     /** Watchlist prices for the home block. */
     val quotes = MutableStateFlow<List<WatchQuote>>(emptyList())
+    /** Today's picks, for the home block. */
+    val picks = MutableStateFlow<PicksResponse?>(null)
     /** Set by the home block to open a stock page when Markets opens. */
     val openTicker = MutableStateFlow<String?>(null)
 
@@ -480,6 +529,12 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
     suspend fun journal(kind: String? = null): JournalReport =
         Http.json.decodeFromString(JournalReport.serializer(), get("/api/journal/report" + (kind?.let { "?kind=$it" } ?: ""), 90_000))
 
+    suspend fun loadPicks(): PicksResponse {
+        val p = Http.json.decodeFromString(PicksResponse.serializer(), get("/api/picks", 90_000))
+        picks.value = p
+        return p
+    }
+
     suspend fun skips(): SkipsReport = Http.json.decodeFromString(SkipsReport.serializer(), get("/api/journal/skips", 90_000))
     suspend fun addSkip(s: SkipIn) { send("POST", "/api/journal/skips", Http.json.encodeToString(SkipIn.serializer(), s)) }
     suspend fun deleteSkip(id: Long) { send("DELETE", "/api/journal/skips/$id", null) }
@@ -518,6 +573,12 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
 
     private suspend fun poll(p: MarketsPrefs) {
         loadSummary()
+        runCatching { loadPicks() }.getOrNull()?.today?.let { t ->
+            if (t.day != null && t.day != p.lastPicksDay && t.picks.isNotEmpty() && p.notifyPicks) {
+                if (p.lastPicksDay.isNotEmpty()) notifyPicks(t)
+                prefs.update { it.copy(lastPicksDay = t.day) }
+            }
+        }
         if (p.notifyMinScore <= 0) return
         val feed = feed(minScore = p.notifyMinScore, limit = 20)
         val fresh = feed.items.filter { it.createdAt > p.lastNotified }
@@ -560,6 +621,25 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
             .setAutoCancel(true)
             .build()
         app.getSystemService(NotificationManager::class.java).notify(4401, n)
+    }
+
+    private fun notifyPicks(t: PicksToday) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val open = PendingIntent.getActivity(
+            app, 8, Intent(Intent.ACTION_VIEW, Uri.parse("nexus://markets")).setPackage(app.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(app, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Today's picks: " + t.picks.joinToString(", ") { it.ticker })
+            .setContentText(t.picks.joinToString(" · ") { "${it.ticker} ${it.score}" })
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        app.getSystemService(NotificationManager::class.java).notify(4402, n)
     }
 
     companion object {
