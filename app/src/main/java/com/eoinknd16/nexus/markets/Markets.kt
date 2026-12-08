@@ -296,6 +296,41 @@ data class WatchList(val items: List<WatchItem> = emptyList())
 data class WatchAlerts(val alerts: List<WatchAlert> = emptyList(), val now: Double = 0.0)
 
 @Serializable
+data class PortfolioPosition(
+    val ticker: String,
+    val name: String? = null,
+    val quantity: Double? = null,
+    @kotlinx.serialization.SerialName("average_price") val averagePrice: Double? = null,
+    @kotlinx.serialization.SerialName("current_price") val currentPrice: Double? = null,
+    @kotlinx.serialization.SerialName("price_currency") val priceCurrency: String? = null,
+    val value: Double? = null,
+    val cost: Double? = null,
+    @kotlinx.serialization.SerialName("profit_loss") val profitLoss: Double? = null,
+    @kotlinx.serialization.SerialName("profit_loss_pct") val profitLossPct: Double? = null,
+)
+
+@Serializable
+data class ValuePoint(val day: String, val value: Double)
+
+@Serializable
+data class Portfolio(
+    val kind: String = "paper",
+    val currency: String? = null,
+    @kotlinx.serialization.SerialName("total_value") val totalValue: Double? = null,
+    val cash: Double? = null,
+    @kotlinx.serialization.SerialName("start_cash") val startCash: Double? = null,
+    @kotlinx.serialization.SerialName("invested_cost") val investedCost: Double? = null,
+    @kotlinx.serialization.SerialName("invested_value") val investedValue: Double? = null,
+    @kotlinx.serialization.SerialName("unrealized_pl") val unrealizedPl: Double? = null,
+    @kotlinx.serialization.SerialName("realized_pl") val realizedPl: Double? = null,
+    @kotlinx.serialization.SerialName("total_return_pct") val totalReturnPct: Double? = null,
+    val positions: List<PortfolioPosition> = emptyList(),
+    val history: List<ValuePoint> = emptyList(),
+    val note: String? = null,
+    val error: String? = null,
+)
+
+@Serializable
 data class SearchHit(val symbol: String, val name: String? = null)
 
 @Serializable
@@ -610,6 +645,12 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
         send("DELETE", "/api/watchlist/" + URLEncoder.encode(t, "UTF-8"), null)
         watched.value = watched.value - t
     }
+
+    suspend fun portfolio(kind: String): Portfolio =
+        Http.json.decodeFromString(Portfolio.serializer(), get("/api/portfolio?kind=$kind", 90_000))
+
+    suspend fun setPaperStart(amount: Double, currency: String): Portfolio =
+        Http.json.decodeFromString(Portfolio.serializer(), send("PUT", "/api/portfolio/paper", "{\"start_cash\":$amount,\"currency\":\"$currency\"}"))
 
     suspend fun skips(): SkipsReport = Http.json.decodeFromString(SkipsReport.serializer(), get("/api/journal/skips", 90_000))
     suspend fun addSkip(s: SkipIn) { send("POST", "/api/journal/skips", Http.json.encodeToString(SkipIn.serializer(), s)) }
