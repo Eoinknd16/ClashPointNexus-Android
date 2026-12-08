@@ -63,6 +63,7 @@ import com.eoinknd16.nexus.ui.fx.HoloPanel
 import com.eoinknd16.nexus.ui.fx.HudLabel
 import com.eoinknd16.nexus.ui.fx.NexusButton
 import com.eoinknd16.nexus.ui.theme.Nx
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
 import kotlin.math.abs
@@ -279,6 +280,7 @@ fun StockPage(symbol: String, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) 
                         IconBtn(Icons.Filled.Close) { onClose() }
                     }
                 }
+                item { ReviewPanel(symbol, info?.quote?.price, info?.quote?.currency, onClose, onLog) }
                 if (busy && info == null) item { Loading() }
                 err?.let { item { ErrorText(it) } }
                 info?.let { t ->
@@ -482,5 +484,51 @@ fun MiniSpark(values: List<Double>, modifier: Modifier = Modifier) {
             if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
         }
         drawPath(p, col, style = Stroke(1.5.dp.toPx()))
+    }
+}
+
+
+/** Nexus's own score for this stock, with every point explained, plus paper-trade / skip buttons. */
+@Composable
+private fun ReviewPanel(symbol: String, price: Double?, currency: String?, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) {
+    val m = appContainer().markets
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val (rv, err, busy) = loader("review:$symbol") { m.review(symbol) }
+    var skipped by remember(symbol) { mutableStateOf<String?>(null) }
+    var open by remember(symbol) { mutableStateOf(true) }
+    val col = rv?.let { scoreColor(it.score) } ?: Nx.Cyan
+    HoloPanel(Modifier.fillMaxWidth(), accent = col) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { open = !open }) {
+            HudLabel("Nexus review", Modifier.weight(1f), color = col)
+            rv?.let { Text("${it.score}", color = col, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
+        }
+        when {
+            busy && rv == null -> Text("Scoring $symbol…", color = Nx.Muted, fontSize = 13.sp)
+            err != null && rv == null -> Text("Couldn't review: $err", color = Nx.Muted, fontSize = 12.sp)
+        }
+        rv?.let { r ->
+            Text(r.verdict, color = Nx.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            if (r.signals90d == 0) Text("No politician, insider or fund trades in the last 90 days: this rests on the company itself.", color = Nx.Muted, fontSize = 12.sp)
+            if (open) {
+                Spacer(Modifier.height(6.dp))
+                r.breakdown.forEach { line ->
+                    val neg = line.startsWith("−") || line.startsWith("-")
+                    Text(line, color = if (neg) Nx.Danger.copy(alpha = 0.9f) else Nx.Text, fontSize = 13.sp, modifier = Modifier.padding(vertical = 1.dp))
+                }
+                r.note?.let { Text(it, color = Nx.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NexusButton("Paper trade", accent = Nx.Magenta) {
+                    onClose(); onLog(TradeDraft(ticker = symbol, price = price?.toString().orEmpty(), currency = currency ?: "USD", kind = "paper", note = "Nexus review ${r.score}: ${r.verdict}"))
+                }
+                NexusButton(skipped ?: "Would skip", accent = Nx.Amber, enabled = skipped == null) {
+                    skipped = "Saving…"
+                    scope.launch {
+                        skipped = runCatching { m.addSkip(com.eoinknd16.nexus.markets.SkipIn(symbol, price, null, r.score, r.verdict)); "Skipped ✓" }.getOrElse { "Failed" }
+                    }
+                }
+            }
+        }
     }
 }

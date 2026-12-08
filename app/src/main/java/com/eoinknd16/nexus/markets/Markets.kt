@@ -136,6 +136,8 @@ data class TradeIn(
     val signal: String = "own",
     @kotlinx.serialization.SerialName("event_id") val eventId: String? = null,
     val note: String? = null,
+    /** "paper" (practice) or "real". */
+    val kind: String = "paper",
 )
 
 @Serializable
@@ -151,9 +153,54 @@ data class Trade(
     val signal: String = "own",
     @kotlinx.serialization.SerialName("event_id") val eventId: String? = null,
     val note: String? = null,
+    val kind: String = "real",
 ) {
-    fun toIn() = TradeIn(ticker, side, qty, price, currency, fees, tradedOn, signal, eventId, note)
+    fun toIn() = TradeIn(ticker, side, qty, price, currency, fees, tradedOn, signal, eventId, note, kind)
 }
+
+@Serializable
+data class SkipIn(
+    val ticker: String,
+    val price: Double? = null,
+    @kotlinx.serialization.SerialName("event_id") val eventId: String? = null,
+    val score: Int? = null,
+    val note: String? = null,
+)
+
+@Serializable
+data class Skip(
+    val id: Long,
+    val ticker: String,
+    val price: Double? = null,
+    @kotlinx.serialization.SerialName("decided_on") val decidedOn: String,
+    val score: Int? = null,
+    val note: String? = null,
+    @kotlinx.serialization.SerialName("price_now") val priceNow: Double? = null,
+    @kotlinx.serialization.SerialName("return_pct") val returnPct: Double? = null,
+    @kotlinx.serialization.SerialName("spy_pct") val spyPct: Double? = null,
+    val days: Int = 0,
+    val verdict: String = "",
+)
+
+@Serializable
+data class SkipsReport(val skips: List<Skip> = emptyList(), val judged: Int = 0, val good: Int = 0)
+
+@Serializable
+data class Review(
+    val symbol: String,
+    val name: String? = null,
+    val score: Int = 0,
+    val verdict: String = "",
+    val breakdown: List<String> = emptyList(),
+    @kotlinx.serialization.SerialName("signals_90d") val signals90d: Int = 0,
+    val note: String? = null,
+)
+
+@Serializable
+data class SearchHit(val symbol: String, val name: String? = null)
+
+@Serializable
+data class SearchResults(val results: List<SearchHit> = emptyList())
 
 @Serializable
 data class Position(
@@ -430,7 +477,18 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
         return out
     }
 
-    suspend fun journal(): JournalReport = Http.json.decodeFromString(JournalReport.serializer(), get("/api/journal/report", 90_000))
+    suspend fun journal(kind: String? = null): JournalReport =
+        Http.json.decodeFromString(JournalReport.serializer(), get("/api/journal/report" + (kind?.let { "?kind=$it" } ?: ""), 90_000))
+
+    suspend fun skips(): SkipsReport = Http.json.decodeFromString(SkipsReport.serializer(), get("/api/journal/skips", 90_000))
+    suspend fun addSkip(s: SkipIn) { send("POST", "/api/journal/skips", Http.json.encodeToString(SkipIn.serializer(), s)) }
+    suspend fun deleteSkip(id: Long) { send("DELETE", "/api/journal/skips/$id", null) }
+
+    suspend fun review(symbol: String): Review =
+        Http.json.decodeFromString(Review.serializer(), get("/api/review/" + URLEncoder.encode(symbol.uppercase(), "UTF-8"), 90_000))
+
+    suspend fun search(q: String): List<SearchHit> =
+        Http.json.decodeFromString(SearchResults.serializer(), get("/api/search?q=" + URLEncoder.encode(q, "UTF-8"))).results
 
     suspend fun signalStats(): SignalBacktest = Http.json.decodeFromString(SignalBacktest.serializer(), get("/api/signals/stats"))
 
