@@ -42,6 +42,10 @@ fun MarketsBlockView(block: HomeBlock.Markets) {
     val summary by c.markets.summary.collectAsStateWithLifecycle()
     val error by c.markets.error.collectAsStateWithLifecycle()
     val quotes by c.markets.quotes.collectAsStateWithLifecycle()
+    val picks by c.markets.picks.collectAsStateWithLifecycle()
+    LaunchedEffect(prefs.serverUrl, prefs.token, block.showPicks) {
+        if (prefs.ready && block.showPicks && picks == null) runCatching { c.markets.loadPicks() }
+    }
     LaunchedEffect(prefs.serverUrl, prefs.token) {
         if (prefs.ready && summary == null) runCatching { c.markets.loadSummary() }.onFailure { c.markets.error.value = it.message }
     }
@@ -61,6 +65,14 @@ fun MarketsBlockView(block: HomeBlock.Markets) {
             if (LookState.look.home.showHeadings && block.title.isNotBlank()) {
                 HudLabel(block.title)
                 Spacer(Modifier.height(8.dp))
+            }
+            val todays = picks?.today?.picks.orEmpty()
+            if (prefs.ready && block.showPicks && todays.isNotEmpty()) {
+                Text("Today's picks", color = Nx.Muted, fontSize = 12.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    todays.forEach { pk -> Chip("${pk.ticker} ${pk.score}", true, scoreColor(pk.score)) { openStock(pk.ticker) } }
+                }
+                Spacer(Modifier.height(6.dp))
             }
             if (prefs.ready && block.showWatchlist && quotes.isNotEmpty()) {
                 quotes.forEach { q ->

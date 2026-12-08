@@ -86,7 +86,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class Tab(val label: String) { Feed("Feed"), Hot("Hot"), Journal("My trades"), Learn("Learn") }
+private enum class Tab(val label: String) { Picks("Picks"), Feed("Feed"), Hot("Hot"), Journal("My trades"), Learn("Learn") }
 
 const val DISCLAIMER = "Info only, not financial advice. Every trade here was disclosed after it happened, often weeks later."
 
@@ -124,7 +124,7 @@ fun MarketsScreen() {
     val c = appContainer()
     val m = c.markets
     val prefs by m.prefs.state.collectAsStateWithLifecycle()
-    var tab by remember { mutableStateOf(Tab.Feed) }
+    var tab by remember { mutableStateOf(Tab.Picks) }
     var showSettings by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var openTicker by remember { mutableStateOf<String?>(null) }
@@ -148,6 +148,7 @@ fun MarketsScreen() {
             Spacer(Modifier.height(8.dp))
             Box(Modifier.weight(1f)) {
                 when (tab) {
+                    Tab.Picks -> PicksTab(reload, onTicker = { openTicker = it }, onLog = { draft = it })
                     Tab.Feed -> FeedTab(reload, onTicker = { openTicker = it }, onLog = { draft = TradeDraft.fromEvent(it) })
                     Tab.Hot -> HotTab(reload, onTicker = { openTicker = it }, onLog = { draft = TradeDraft.fromEvent(it) })
                     Tab.Journal -> JournalTab(reload, onTicker = { openTicker = it }, onEdit = { draft = it })
@@ -778,4 +779,92 @@ private fun SearchDialog(onClose: () -> Unit, onPick: (String) -> Unit) {
         confirmButton = { TextButton(enabled = q.isNotBlank(), onClick = { onPick(q.trim().uppercase()) }) { Text("Open ${q.trim().uppercase()}") } },
         dismissButton = { TextButton(onClose) { Text("Cancel") } },
     )
+}
+
+
+// ---- daily picks ---------------------------------------------------------------------------------------
+
+@Composable
+private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft) -> Unit) {
+    val m = appContainer().markets
+    val scope = rememberCoroutineScope()
+    val (p, err, busy) = loader(reload) { m.loadPicks() }
+    var showRejected by remember { mutableStateOf(false) }
+    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (busy && p == null) item { Loading() }
+        err?.let { item { ErrorText(it) } }
+        p?.let { resp ->
+            val t = resp.today
+            item {
+                Text(
+                    when {
+                        t.day == null -> "Today's list is built once a day, before the US market opens (12:00 Irish time). Check back then."
+                        t.picks.isEmpty() -> "Nothing cleared every check on ${t.day}. That's a normal answer: no list beats a weak list."
+                        else -> "${t.day} · ${t.picks.size} of ${t.considered} stocks with strong signals cleared every check. Paper-trade them first."
+                    },
+                    color = Nx.Muted, fontSize = 13.sp,
+                )
+            }
+            items(t.picks, key = { "pick" + it.ticker }) { pk ->
+                HoloPanel(Modifier.fillMaxWidth().clickable { onTicker(pk.ticker) }, padding = 12.dp, accent = scoreColor(pk.score)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ScorePill(pk.score)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(pk.ticker, color = Nx.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            pk.name?.let { Text(it, color = Nx.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        }
+                        pk.price?.let { Text("$" + "%.2f".format(it), color = Nx.Text, fontSize = 15.sp) }
+                    }
+                    Text(pk.verdict, color = Nx.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                    pk.reasons.forEach { r ->
+                        Text(r, color = if (r.startsWith("−")) Nx.Danger.copy(alpha = 0.9f) else Nx.Text.copy(alpha = 0.85f), fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NexusButton("Paper trade", accent = Nx.Magenta) {
+                            onLog(TradeDraft(ticker = pk.ticker, price = pk.price?.toString().orEmpty(), kind = "paper", signal = "other",
+                                note = "Daily pick ${t.day}, score ${pk.score}"))
+                        }
+                        var skipped by remember(pk.ticker) { mutableStateOf<String?>(null) }
+                        NexusButton(skipped ?: "Would skip", accent = Nx.Amber, enabled = skipped == null) {
+                            skipped = "Saving…"
+                            scope.launch {
+                                skipped = runCatching { m.addSkip(com.eoinknd16.nexus.markets.SkipIn(pk.ticker, pk.price, null, pk.score, "Daily pick ${t.day}")); "Skipped ✓" }.getOrElse { "Failed" }
+                            }
+                        }
+                    }
+                }
+            }
+            if (t.rejected.isNotEmpty()) item {
+                Text((if (showRejected) "Hide" else "Show") + " the ${t.rejected.size} that didn't make it", color = Nx.Cyan, fontSize = 13.sp,
+                    modifier = Modifier.clickable { showRejected = !showRejected }.padding(vertical = 4.dp))
+                if (showRejected) t.rejected.forEach { r ->
+                    Row(Modifier.fillMaxWidth().clickable { onTicker(r.ticker) }.padding(vertical = 3.dp)) {
+                        Text(r.ticker, color = Nx.Text, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(70.dp))
+                        Text("${r.score} · ${r.why}", color = Nx.Muted, fontSize = 12.sp)
+                    }
+                }
+            }
+            item {
+                val tr = resp.track
+                HoloPanel(Modifier.fillMaxWidth()) {
+                    HudLabel("How past picks did")
+                    if (tr.judged == 0) Text("Results show up a week after the first picks. This is the real test of whether the picks are any good.", color = Nx.Muted, fontSize = 13.sp)
+                    else {
+                        Text("${tr.beatSpy} of ${tr.judged} beat the S&P 500 since they were picked", color = Nx.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Average ${pct(tr.avgReturnPct)} vs S&P 500 ${pct(tr.avgSpyPct)}", color = Nx.Muted, fontSize = 13.sp)
+                    }
+                    tr.history.take(15).forEach { h ->
+                        Row(Modifier.fillMaxWidth().clickable { onTicker(h.ticker) }.padding(vertical = 3.dp)) {
+                            Text("${h.day.substring(5)} ${h.ticker}", color = Nx.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            Text(pct(h.returnPct), color = pctColor(h.returnPct), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("  S&P ${pct(h.spyPct)}", color = Nx.Muted, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            item { Text(DISCLAIMER, color = Nx.Muted, fontSize = 11.sp) }
+        }
+    }
 }
