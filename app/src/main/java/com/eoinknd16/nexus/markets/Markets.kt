@@ -208,6 +208,8 @@ data class Pick(
     val verdict: String = "",
     val price: Double? = null,
     val reasons: List<String> = emptyList(),
+    /** "screen", "signal" or "both". */
+    val origin: String? = null,
 )
 
 @Serializable
@@ -220,6 +222,8 @@ data class PicksToday(
     val considered: Int = 0,
     val rejected: List<Rejected> = emptyList(),
     val pending: Boolean = false,
+    @kotlinx.serialization.SerialName("from_screen") val fromScreen: Int = 0,
+    @kotlinx.serialization.SerialName("from_signals") val fromSignals: Int = 0,
 )
 
 @Serializable

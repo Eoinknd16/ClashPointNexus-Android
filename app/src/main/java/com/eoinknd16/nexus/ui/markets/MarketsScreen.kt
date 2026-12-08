@@ -816,7 +816,9 @@ private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft
                     when {
                         t.day == null -> "The first list is built at the next refresh time. Check back then."
                         t.picks.isEmpty() -> "Nothing cleared every check on ${t.day}. That's a normal answer: no list beats a weak list."
-                        else -> "${t.day} · ${t.picks.size} of ${t.considered} stocks with strong signals cleared every check. Paper-trade them first."
+                        else -> "${t.day} · ${t.picks.size} of ${t.considered} stocks cleared every check" +
+                            (if (t.fromScreen > 0) " (${t.fromScreen} from the market-wide screen, ${t.fromSignals} from trade signals)" else "") +
+                            ". Paper-trade them first."
                     },
                     color = Nx.Muted, fontSize = 13.sp,
                 )
@@ -833,6 +835,16 @@ private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft
                         pk.price?.let { Text("$" + "%.2f".format(it), color = Nx.Text, fontSize = 15.sp) }
                     }
                     Text(pk.verdict, color = Nx.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                    pk.origin?.let { o ->
+                        Text(
+                            when (o) {
+                                "screen" -> "Found by the market-wide screen (momentum and quality)"
+                                "both" -> "Strong on the screen and has recent insider/politician buying"
+                                else -> "Found through insider, politician or fund buying"
+                            },
+                            color = Nx.Cyan, fontSize = 12.sp,
+                        )
+                    }
                     pk.reasons.forEach { r ->
                         Text(r, color = if (r.startsWith("−")) Nx.Danger.copy(alpha = 0.9f) else Nx.Text.copy(alpha = 0.85f), fontSize = 12.sp)
                     }
