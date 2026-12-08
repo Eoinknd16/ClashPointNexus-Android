@@ -212,6 +212,16 @@ data class Pick(
     val reasons: List<String> = emptyList(),
     /** "screen", "signal" or "both". */
     val origin: String? = null,
+    val plan: PickPlan? = null,
+)
+
+@Serializable
+data class PickPlan(
+    val stop: Double? = null,
+    val target: Double? = null,
+    @kotlinx.serialization.SerialName("stop_pct") val stopPct: Double? = null,
+    @kotlinx.serialization.SerialName("target_pct") val targetPct: Double? = null,
+    val horizon: String? = null,
 )
 
 @Serializable
@@ -226,6 +236,8 @@ data class PicksToday(
     val pending: Boolean = false,
     @kotlinx.serialization.SerialName("from_screen") val fromScreen: Int = 0,
     @kotlinx.serialization.SerialName("from_signals") val fromSignals: Int = 0,
+    val style: String? = null,
+    @kotlinx.serialization.SerialName("style_label") val styleLabel: String? = null,
 )
 
 @Serializable
@@ -253,6 +265,8 @@ data class PicksSettings(
     val options: Map<String, String> = emptyMap(),
     @kotlinx.serialization.SerialName("last_built") val lastBuilt: Double? = null,
     @kotlinx.serialization.SerialName("next_at") val nextAt: Double? = null,
+    val style: String = "swing",
+    val styles: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -627,6 +641,9 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
         picks.value = p
         return p
     }
+
+    suspend fun setPicksStyle(v: String): PicksSettings =
+        Http.json.decodeFromString(PicksSettings.serializer(), send("PUT", "/api/picks/settings", "{\"style\":\"$v\"}"))
 
     suspend fun setPicksInterval(v: String): PicksSettings =
         Http.json.decodeFromString(PicksSettings.serializer(), send("PUT", "/api/picks/settings", "{\"interval\":\"$v\"}"))
