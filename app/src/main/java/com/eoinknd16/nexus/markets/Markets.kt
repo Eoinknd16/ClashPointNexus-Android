@@ -25,6 +25,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -402,6 +403,31 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
         val list = Http.json.decodeFromString(Quotes.serializer(), get(q, 60_000)).quotes
         quotes.value = list
         return list
+    }
+
+    /**
+     * Daily closes straight from Yahoo, fetched by the phone. Yahoo often refuses cloud
+     * servers but not phones, so this fills the chart when the server has no history.
+     */
+    suspend fun phoneHistory(symbol: String): List<Pair<String, Float>> {
+        val sym = URLEncoder.encode(symbol.uppercase().replace('.', '-'), "UTF-8")
+        val raw = Http.getText(
+            "https://query1.finance.yahoo.com/v8/finance/chart/$sym?range=5y&interval=1d",
+            mapOf("User-Agent" to Http.ADDON_HEADERS.getValue("User-Agent"), "Accept" to "application/json"),
+            20_000,
+        )
+        val res = (Http.json.parseToJsonElement(raw).jsonObject["chart"]?.jsonObject?.get("result") as? JsonArray)
+            ?.firstOrNull()?.jsonObject ?: return emptyList()
+        val ts = (res["timestamp"] as? JsonArray) ?: return emptyList()
+        val closes = ((res["indicators"]?.jsonObject?.get("quote") as? JsonArray)?.firstOrNull()?.jsonObject?.get("close") as? JsonArray)
+            ?: return emptyList()
+        val out = ArrayList<Pair<String, Float>>(ts.size)
+        for (i in ts.indices) {
+            val t = (ts[i] as? JsonPrimitive)?.content?.toLongOrNull() ?: continue
+            val c = (closes.getOrNull(i) as? JsonPrimitive)?.content?.toFloatOrNull() ?: continue
+            out += java.time.Instant.ofEpochSecond(t).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString() to c
+        }
+        return out
     }
 
     suspend fun journal(): JournalReport = Http.json.decodeFromString(JournalReport.serializer(), get("/api/journal/report", 90_000))
