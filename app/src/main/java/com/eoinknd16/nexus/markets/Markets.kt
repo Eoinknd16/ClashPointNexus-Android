@@ -538,11 +538,15 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
     private suspend fun get(path: String, timeoutMs: Long = 30_000): String {
         val p = prefs.get()
         check(p.ready) { "Set your NexusMarkets server in Markets settings" }
-        return try {
+        val text = try {
             Http.getText(base(p) + path, headers(p), timeoutMs)
         } catch (e: HttpException) {
             throw IllegalStateException(if (e.code == 401) "Server rejected the token. Check it in Markets settings." else "Server error (${e.code})")
         }
+        if (text.trimStart().startsWith("<")) {
+            throw IllegalStateException("That address returned a web page, not your NexusMarkets server. Check the server address in Markets settings (and that /markets is set up on the website).")
+        }
+        return text
     }
 
     private suspend fun send(verb: String, path: String, body: String?): String = withContext(Dispatchers.IO) {
