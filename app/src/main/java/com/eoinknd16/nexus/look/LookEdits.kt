@@ -143,5 +143,6 @@ val addableBlocks: List<Pair<String, () -> HomeBlock>> = listOf(
     "Note" to { HomeBlock.Note() },
     "Countdown" to { HomeBlock.Countdown(startedAt = System.currentTimeMillis()) },
     "Photo" to { HomeBlock.Photo() },
+    "Markets (politician, insider & fund trades)" to { HomeBlock.Markets() },
     "Picked for you (what to watch)" to { HomeBlock.Posters(title = "Picked for you", source = PosterSource.ForYou) },
 )

@@ -146,6 +146,11 @@ class AppContainer(app: Application) {
     }
 
     val weather = WeatherRepository(app)
+
+    /** Markets feed + trade journal, from your NexusMarkets server (see markets/Markets.kt). */
+    val markets = com.eoinknd16.nexus.markets.Markets(
+        app, JsonStore(ds, "markets", com.eoinknd16.nexus.markets.MarketsPrefs.serializer(), com.eoinknd16.nexus.markets.MarketsPrefs(), scope), scope,
+    )
     val widgets = WidgetHost(app)
     val updater = com.eoinknd16.nexus.update.Updater(app)
 
@@ -153,6 +158,7 @@ class AppContainer(app: Application) {
         // Push every saved change into the live UI state.
         scope.launch(Dispatchers.Main) { lookStore.state.collect { LookState.apply(it) } }
         scope.launch { updater.checkIfDue() }
+        markets.start()
         // Autosave: a backup of the whole setup when it first starts (so nothing you have now can be
         // lost), then again whenever it's changed and the last autosave is 15+ minutes old.
         scope.launch {

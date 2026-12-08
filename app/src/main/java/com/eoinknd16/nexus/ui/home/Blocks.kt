@@ -215,6 +215,7 @@ fun BlockContent(
         is HomeBlock.Note -> NoteView(block)
         is HomeBlock.Countdown -> CountdownView(block)
         is HomeBlock.Photo -> PhotoView(block)
+        is HomeBlock.Markets -> com.eoinknd16.nexus.ui.markets.MarketsBlockView(block)
     }
 }
 
