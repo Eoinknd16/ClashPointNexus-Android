@@ -153,7 +153,10 @@ fun MarketsScreen() {
         }
     }
     if (showSettings) SettingsDialog(prefs) { showSettings = false; reload++ }
-    openTicker?.let { sym -> TickerDialog(sym, onClose = { openTicker = null }, onLog = { draft = it }) }
+    // The home block can ask for a stock page to open.
+    val requested by m.openTicker.collectAsStateWithLifecycle()
+    LaunchedEffect(requested) { requested?.let { openTicker = it; m.openTicker.value = null } }
+    openTicker?.let { sym -> StockPage(sym, onClose = { openTicker = null }, onLog = { draft = it }) }
     draft?.let { d -> TradeDialog(d, onDone = { saved -> draft = null; if (saved) { reload++; tab = Tab.Journal } }) }
 }
 
@@ -170,7 +173,7 @@ fun Chip(label: String, selected: Boolean, color: Color = Nx.Cyan, onClick: () -
 }
 
 @Composable
-private fun IconBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+internal fun IconBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Nx.Cyan.copy(alpha = 0.08f)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = Nx.Cyan)
     }
@@ -190,16 +193,16 @@ private fun Badge(text: String, color: Color = Nx.Muted) {
 }
 
 @Composable
-private fun Loading() = Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+internal fun Loading() = Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
     CircularProgressIndicator(color = Nx.Cyan, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
 }
 
 @Composable
-private fun ErrorText(msg: String) = Text(msg, color = Nx.Danger, modifier = Modifier.padding(16.dp))
+internal fun ErrorText(msg: String) = Text(msg, color = Nx.Danger, modifier = Modifier.padding(16.dp))
 
 /** Loads [load] whenever [key] changes; shows a spinner and errors. */
 @Composable
-private fun <T> loader(key: Any, load: suspend () -> T): Triple<T?, String?, Boolean> {
+internal fun <T> loader(key: Any, load: suspend () -> T): Triple<T?, String?, Boolean> {
     var data by remember { mutableStateOf<T?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(true) }
@@ -663,80 +666,3 @@ fun Sparkline(values: List<Float>, modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-private fun TickerDialog(symbol: String, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) {
-    val m = appContainer().markets
-    val uri = LocalUriHandler.current
-    val (info, err, busy) = loader(symbol) { m.ticker(symbol) }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(Nx.Void.copy(alpha = 0.97f)).statusBarsPadding().navigationBarsPadding()) {
-            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(symbol, color = Nx.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                            info?.quote?.name?.let { Text(it, color = Nx.Muted, fontSize = 13.sp) }
-                        }
-                        IconBtn(Icons.Filled.Close) { onClose() }
-                    }
-                }
-                if (busy && info == null) item { Loading() }
-                err?.let { item { ErrorText(it) } }
-                info?.let { t -> tickerBody(t, uri, onLog, onClose) }
-            }
-        }
-    }
-}
-
-private fun androidx.compose.foundation.lazy.LazyListScope.tickerBody(
-    t: TickerInfo, uri: androidx.compose.ui.platform.UriHandler, onLog: (TradeDraft) -> Unit, onClose: () -> Unit,
-) {
-    item {
-        HoloPanel(Modifier.fillMaxWidth()) {
-            val q = t.quote
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text("${q?.price ?: "–"} ${q?.currency.orEmpty()}", color = Nx.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.width(10.dp))
-                val now = q?.price
-                val prev = q?.prevClose
-                val day = if (now != null && prev != null && prev != 0.0) (now / prev - 1) * 100 else null
-                Text(pct(day) + " today", color = pctColor(day), fontSize = 14.sp)
-            }
-            Spacer(Modifier.height(8.dp))
-            Sparkline(t.closes, Modifier.fillMaxWidth().height(90.dp))
-            Text("1 year", color = Nx.Muted, fontSize = 11.sp)
-            Spacer(Modifier.height(6.dp))
-            when {
-                t.t212 == null -> Text("Add a T212 key on the server to see if it's on Trading 212.", color = Nx.Muted, fontSize = 12.sp)
-                t.t212.available -> Text("On Trading 212 as ${t.t212.ticker}", color = Nx.Lime, fontSize = 13.sp)
-                else -> Text("Not found on Trading 212", color = Nx.Amber, fontSize = 13.sp)
-            }
-            Spacer(Modifier.height(8.dp))
-            NexusButton("Log a trade in ${t.symbol}", accent = Nx.Lime) {
-                onClose(); onLog(TradeDraft(ticker = t.symbol, price = t.quote?.price?.toString().orEmpty(), currency = t.quote?.currency ?: "USD"))
-            }
-        }
-    }
-    if (t.events.isNotEmpty()) {
-        item { HudLabel("Who's been trading it") }
-        items(t.events, key = { it.id }) { e ->
-            Column(Modifier.fillMaxWidth().clickable { e.url?.let { runCatching { uri.openUri(it) } } }.padding(vertical = 4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ScorePill(e.score); Spacer(Modifier.width(8.dp))
-                    Text(e.title, color = Nx.Text, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                Text(listOfNotNull(e.disclosedOn?.let { "disclosed $it" }, e.sinceDisclosed?.changePct?.let { "${pct(it)} since" }).joinToString(" · "), color = Nx.Muted, fontSize = 12.sp)
-            }
-        }
-    }
-    if (t.news.isNotEmpty()) {
-        item { HudLabel("Headlines") }
-        items(t.news) { n ->
-            Column(Modifier.fillMaxWidth().clickable { n.url?.let { runCatching { uri.openUri(it) } } }.padding(vertical = 4.dp)) {
-                Text(n.title.orEmpty(), color = Nx.Text, fontSize = 14.sp)
-                Text(listOfNotNull(n.source, n.published?.take(10)).joinToString(" · "), color = Nx.Muted, fontSize = 11.sp)
-            }
-        }
-    }
-    item { Text(DISCLAIMER, color = Nx.Muted, fontSize = 11.sp) }
-}

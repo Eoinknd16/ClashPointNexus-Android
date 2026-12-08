@@ -41,18 +41,42 @@ fun MarketsBlockView(block: HomeBlock.Markets) {
     val prefs by c.markets.prefs.state.collectAsStateWithLifecycle()
     val summary by c.markets.summary.collectAsStateWithLifecycle()
     val error by c.markets.error.collectAsStateWithLifecycle()
+    val quotes by c.markets.quotes.collectAsStateWithLifecycle()
     LaunchedEffect(prefs.serverUrl, prefs.token) {
         if (prefs.ready && summary == null) runCatching { c.markets.loadSummary() }.onFailure { c.markets.error.value = it.message }
     }
+    val symbols = block.watchlist.split(',', ' ').map { it.trim().uppercase() }.filter { it.isNotBlank() }
+    // Prices: refresh every 5 minutes while the home screen is showing.
+    LaunchedEffect(prefs.serverUrl, prefs.token, block.watchlist, block.includeHoldings, block.showWatchlist) {
+        if (!prefs.ready || !block.showWatchlist) return@LaunchedEffect
+        while (true) {
+            runCatching { c.markets.loadQuotes(symbols, block.includeHoldings) }
+            kotlinx.coroutines.delay(5 * 60_000L)
+        }
+    }
     val open = { nav.navigate(Routes.MARKETS) }
+    val openStock = { sym: String -> c.markets.openTicker.value = sym; nav.navigate(Routes.MARKETS) }
     val inner: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().clickable { open() }) {
             if (LookState.look.home.showHeadings && block.title.isNotBlank()) {
                 HudLabel(block.title)
                 Spacer(Modifier.height(8.dp))
             }
+            if (prefs.ready && block.showWatchlist && quotes.isNotEmpty()) {
+                quotes.forEach { q ->
+                    Row(Modifier.fillMaxWidth().clickable { openStock(q.symbol) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(q.symbol, color = Nx.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(64.dp), maxLines = 1)
+                        MiniSpark(q.spark, Modifier.weight(1f).height(26.dp).padding(horizontal = 8.dp))
+                        Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(84.dp)) {
+                            Text(price(q.price), color = Nx.Text, fontSize = 14.sp)
+                            Text(pct(q.changePct), color = pctColor(q.changePct), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                if (block.showSignals) Spacer(Modifier.height(8.dp))
+            }
             val s = summary
-            when {
+            if (block.showSignals || !prefs.ready) when {
                 !prefs.ready -> Text("Tap to connect your NexusMarkets server", color = Nx.Muted, fontSize = 14.sp)
                 s == null && error != null -> Text(error ?: "", color = Nx.Danger, fontSize = 13.sp)
                 s == null -> Text("Loading signals…", color = Nx.Muted, fontSize = 14.sp)
@@ -76,10 +100,11 @@ fun MarketsBlockView(block: HomeBlock.Markets) {
                         }
                     }
                     if (block.showHot && s.hot.any { it.sources > 1 }) {
+                        // tap a hot ticker to open its page
                         Spacer(Modifier.height(6.dp))
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("Hot:", color = Nx.Muted, fontSize = 12.sp)
-                            s.hot.filter { it.sources > 1 }.forEach { h -> Chip(h.ticker, true, Nx.Magenta) { open() } }
+                            s.hot.filter { it.sources > 1 }.forEach { h -> Chip(h.ticker, true, Nx.Magenta) { openStock(h.ticker) } }
                         }
                     }
                 }

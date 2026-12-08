@@ -550,6 +550,12 @@ sealed class HomeBlock {
         val showHot: Boolean = true,
         val showPerf: Boolean = true,
         val framed: Boolean = true,
+        /** Prices with mini charts for these tickers (comma separated). */
+        val watchlist: String = "SPY,NVDA,AAPL",
+        val showWatchlist: Boolean = true,
+        /** Also show stocks you hold (open positions in your trade journal). */
+        val includeHoldings: Boolean = true,
+        val showSignals: Boolean = true,
     ) : HomeBlock()
 
     val kindLabel: String
