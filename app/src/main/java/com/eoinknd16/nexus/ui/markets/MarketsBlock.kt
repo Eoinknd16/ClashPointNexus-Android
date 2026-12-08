@@ -51,10 +51,10 @@ fun MarketsBlockView(block: HomeBlock.Markets) {
     }
     val symbols = block.watchlist.split(',', ' ').map { it.trim().uppercase() }.filter { it.isNotBlank() }
     // Prices: refresh every 5 minutes while the home screen is showing.
-    LaunchedEffect(prefs.serverUrl, prefs.token, block.watchlist, block.includeHoldings, block.showWatchlist) {
+    LaunchedEffect(prefs.serverUrl, prefs.token, block.watchlist, block.includeHoldings, block.includeWatchlist, block.showWatchlist) {
         if (!prefs.ready || !block.showWatchlist) return@LaunchedEffect
         while (true) {
-            runCatching { c.markets.loadQuotes(symbols, block.includeHoldings) }
+            runCatching { c.markets.loadQuotes(symbols, block.includeHoldings, block.includeWatchlist) }
             kotlinx.coroutines.delay(5 * 60_000L)
         }
     }

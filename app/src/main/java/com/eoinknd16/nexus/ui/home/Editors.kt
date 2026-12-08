@@ -405,6 +405,7 @@ private fun BlockEditor(block: HomeBlock, onDismiss: () -> Unit, onEdit: (HomeEd
                 if (block.showWatchlist) {
                     TextRow("Watchlist tickers", block.watchlist, "SPY,NVDA,AAPL") { set(block.copy(watchlist = it.uppercase())) }
                     ToggleRow("Include stocks I hold", block.includeHoldings, "Open positions from your trade journal") { set(block.copy(includeHoldings = it)) }
+                    ToggleRow("Include my Markets watchlist", block.includeWatchlist) { set(block.copy(includeWatchlist = it)) }
                 }
                 ToggleRow("Top signals", block.showSignals) { set(block.copy(showSignals = it)) }
                 SliderRow("Signals shown", block.maxItems.toFloat(), 1f..8f, { "${it.roundToInt()}" }) { set(block.copy(maxItems = it.roundToInt())) }

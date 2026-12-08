@@ -83,10 +83,11 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import java.text.SimpleDateFormat
+import kotlin.math.abs
 import java.util.Date
 import java.util.Locale
 
-private enum class Tab(val label: String) { Picks("Picks"), Feed("Feed"), Hot("Hot"), Journal("My trades"), Learn("Learn") }
+private enum class Tab(val label: String) { Picks("Picks"), Watch("Watchlist"), Feed("Feed"), Hot("Hot"), Journal("My trades"), Learn("Learn") }
 
 const val DISCLAIMER = "Info only, not financial advice. Every trade here was disclosed after it happened, often weeks later."
 
@@ -149,6 +150,7 @@ fun MarketsScreen() {
             Box(Modifier.weight(1f)) {
                 when (tab) {
                     Tab.Picks -> PicksTab(reload, onTicker = { openTicker = it }, onLog = { draft = it })
+                    Tab.Watch -> WatchTab(reload, onTicker = { openTicker = it })
                     Tab.Feed -> FeedTab(reload, onTicker = { openTicker = it }, onLog = { draft = TradeDraft.fromEvent(it) })
                     Tab.Hot -> HotTab(reload, onTicker = { openTicker = it }, onLog = { draft = TradeDraft.fromEvent(it) })
                     Tab.Journal -> JournalTab(reload, onTicker = { openTicker = it }, onEdit = { draft = it })
@@ -895,4 +897,105 @@ private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft
             item { Text(DISCLAIMER, color = Nx.Muted, fontSize = 11.sp) }
         }
     }
+}
+
+
+// ---- watchlist -------------------------------------------------------------------------------------------
+
+@Composable
+private fun WatchTab(reload: Int, onTicker: (String) -> Unit) {
+    val m = appContainer().markets
+    val scope = rememberCoroutineScope()
+    var local by remember { mutableIntStateOf(0) }
+    var adding by remember { mutableStateOf(false) }
+    var addErr by remember { mutableStateOf<String?>(null) }
+    val (w, err, busy) = loader(reload to local) { m.watchlist() }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(contentPadding = PaddingValues(12.dp, 12.dp, 12.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (busy && w == null) item { Loading() }
+            err?.let { item { ErrorText(it) } }
+            addErr?.let { item { ErrorText(it) } }
+            w?.let { list ->
+                if (list.items.isEmpty()) item {
+                    HoloPanel(Modifier.fillMaxWidth()) {
+                        Text("Track the companies you're interested in", color = Nx.Text, fontWeight = FontWeight.SemiBold)
+                        Text("Add a stock here or tap Watch on any stock page. Nexus scores it every day so you can see the trend, and alerts you when insiders, politicians or funds trade it, when it files something important, before its results and when it moves 8%+ in a day.", color = Nx.Muted, fontSize = 13.sp)
+                    }
+                }
+                items(list.items, key = { "w" + it.ticker }) { it2 -> WatchRow(it2, onTicker) { scope.launch { runCatching { m.removeWatch(it2.ticker) }; local++ } } }
+            }
+        }
+        NexusButton("Add stock", Modifier.align(Alignment.BottomEnd).padding(16.dp), icon = Icons.Filled.Add, filled = true) { adding = true }
+    }
+    if (adding) SearchDialog(onClose = { adding = false }) { sym ->
+        adding = false
+        scope.launch {
+            runCatching { m.addWatch(sym) }.onSuccess { addErr = null }.onFailure { addErr = "Couldn't add $sym: ${it.message}" }
+            local++
+        }
+    }
+}
+
+@Composable
+private fun WatchRow(w: com.eoinknd16.nexus.markets.WatchItem, onTicker: (String) -> Unit, onRemove: () -> Unit) {
+    var open by remember(w.ticker) { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    HoloPanel(Modifier.fillMaxWidth().clickable { open = !open }, padding = 12.dp, accent = w.score?.let { scoreColor(it) } ?: Nx.Cyan) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(w.ticker, color = Nx.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("${price(w.price)} · today ${pct(w.dayPct)}", color = Nx.Muted, fontSize = 12.sp)
+            }
+            if (w.scoreHistory.size >= 2) MiniSpark(w.scoreHistory.map { it.score.toDouble() }, Modifier.width(70.dp).height(26.dp).padding(horizontal = 6.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    w.scoreChange?.takeIf { it != 0 }?.let { d ->
+                        Text((if (d > 0) "▲" else "▼") + abs(d), color = if (d > 0) Nx.Lime else Nx.Danger, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    w.score?.let { ScorePill(it) } ?: Text("scoring…", color = Nx.Muted, fontSize = 12.sp)
+                }
+                Text("${pct(w.sinceAddedPct)} since added", color = pctColor(w.sinceAddedPct), fontSize = 11.sp)
+            }
+        }
+        w.alerts.firstOrNull()?.let { a ->
+            Text(a.text, color = levelColor(a.level), fontSize = 13.sp, maxLines = if (open) 4 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        }
+        if (open) {
+            w.verdict?.let { Text(it, color = Nx.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp)) }
+            w.breakdown.forEach { Text(it, color = if (it.startsWith("−")) Nx.Danger.copy(alpha = 0.9f) else Nx.Text.copy(alpha = 0.85f), fontSize = 12.sp) }
+            if (w.scoreHistory.size >= 2) {
+                Text("Score over time", color = Nx.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                MiniSpark(w.scoreHistory.map { it.score.toDouble() }, Modifier.fillMaxWidth().height(50.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    Text(w.scoreHistory.first().day.substring(5), color = Nx.Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                    Text("${w.scoreHistory.minOf { it.score }}–${w.scoreHistory.maxOf { it.score }}", color = Nx.Muted, fontSize = 10.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text(w.scoreHistory.last().day.substring(5), color = Nx.Muted, fontSize = 10.sp)
+                }
+            }
+            if (w.alerts.size > 1) {
+                Text("Recent updates", color = Nx.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                w.alerts.forEach { a ->
+                    val day = java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date((a.at * 1000).toLong()))
+                    Text("$day · ${a.text}", color = levelColor(a.level), fontSize = 12.sp,
+                        modifier = Modifier.padding(vertical = 1.dp).clickable(enabled = a.url != null) { a.url?.let { u -> runCatching { uri.openUri(u) } } })
+                }
+            }
+            Text("Watching since ${w.addedOn}" + (w.addedPrice?.let { " at ${price(it)}" } ?: ""), color = Nx.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NexusButton("Open ${w.ticker}") { onTicker(w.ticker) }
+                NexusButton("Remove", accent = Nx.Danger) { confirm = true }
+            }
+        }
+    }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("Stop watching ${w.ticker}?") },
+        text = { Text("Its score history and updates are removed too.") },
+        confirmButton = { TextButton({ confirm = false; onRemove() }) { Text("Remove") } },
+        dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } },
+    )
 }

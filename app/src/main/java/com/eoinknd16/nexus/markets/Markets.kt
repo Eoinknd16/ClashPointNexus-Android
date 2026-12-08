@@ -53,6 +53,8 @@ data class MarketsPrefs(
     val notifyPicks: Boolean = true,
     val lastPicksDay: String = "",
     val lastPicksSet: String = "",
+    val notifyWatch: Boolean = true,
+    val lastWatchAlert: Double = 0.0,
 ) {
     val ready: Boolean get() = serverUrl.isNotBlank()
 }
@@ -257,6 +259,43 @@ data class PicksSettings(
 data class PicksResponse(val today: PicksToday = PicksToday(), val track: PickTrack = PickTrack(), val settings: PicksSettings = PicksSettings())
 
 @Serializable
+data class WatchAlert(
+    val id: Long = 0,
+    val ticker: String,
+    val at: Double = 0.0,
+    val kind: String = "",
+    val level: String = "info",
+    val text: String = "",
+    val url: String? = null,
+)
+
+@Serializable
+data class ScorePoint(val day: String, val score: Int)
+
+@Serializable
+data class WatchItem(
+    val ticker: String,
+    @kotlinx.serialization.SerialName("added_on") val addedOn: String = "",
+    @kotlinx.serialization.SerialName("added_price") val addedPrice: Double? = null,
+    val note: String? = null,
+    val price: Double? = null,
+    @kotlinx.serialization.SerialName("day_pct") val dayPct: Double? = null,
+    @kotlinx.serialization.SerialName("since_added_pct") val sinceAddedPct: Double? = null,
+    val score: Int? = null,
+    @kotlinx.serialization.SerialName("score_change") val scoreChange: Int? = null,
+    @kotlinx.serialization.SerialName("score_history") val scoreHistory: List<ScorePoint> = emptyList(),
+    val verdict: String? = null,
+    val breakdown: List<String> = emptyList(),
+    val alerts: List<WatchAlert> = emptyList(),
+)
+
+@Serializable
+data class WatchList(val items: List<WatchItem> = emptyList())
+
+@Serializable
+data class WatchAlerts(val alerts: List<WatchAlert> = emptyList(), val now: Double = 0.0)
+
+@Serializable
 data class SearchHit(val symbol: String, val name: String? = null)
 
 @Serializable
@@ -446,6 +485,8 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
     val error = MutableStateFlow<String?>(null)
     /** Watchlist prices for the home block. */
     val quotes = MutableStateFlow<List<WatchQuote>>(emptyList())
+    /** Tickers on your watchlist (for Watch buttons). */
+    val watched = MutableStateFlow<Set<String>>(emptySet())
     /** Today's picks, for the home block. */
     val picks = MutableStateFlow<PicksResponse?>(null)
     /** Set by the home block to open a stock page when Markets opens. */
@@ -507,8 +548,8 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
     suspend fun company(symbol: String): CompanyInfo =
         Http.json.decodeFromString(CompanyInfo.serializer(), get("/api/company/" + URLEncoder.encode(symbol.uppercase(), "UTF-8"), 90_000))
 
-    suspend fun loadQuotes(symbols: List<String>, holdings: Boolean): List<WatchQuote> {
-        val q = "/api/quotes?symbols=" + URLEncoder.encode(symbols.joinToString(","), "UTF-8") + "&holdings=$holdings"
+    suspend fun loadQuotes(symbols: List<String>, holdings: Boolean, watch: Boolean = false): List<WatchQuote> {
+        val q = "/api/quotes?symbols=" + URLEncoder.encode(symbols.joinToString(","), "UTF-8") + "&holdings=$holdings&watch=$watch"
         val list = Http.json.decodeFromString(Quotes.serializer(), get(q, 60_000)).quotes
         quotes.value = list
         return list
@@ -551,6 +592,25 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
     suspend fun setPicksInterval(v: String): PicksSettings =
         Http.json.decodeFromString(PicksSettings.serializer(), send("PUT", "/api/picks/settings", "{\"interval\":\"$v\"}"))
 
+    suspend fun watchlist(): WatchList {
+        val w = Http.json.decodeFromString(WatchList.serializer(), get("/api/watchlist", 120_000))
+        watched.value = w.items.map { it.ticker }.toSet()
+        return w
+    }
+
+    suspend fun addWatch(ticker: String) {
+        val t = ticker.uppercase().trim()
+        send("POST", "/api/watchlist", Http.json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(),
+            kotlinx.serialization.json.buildJsonObject { put("ticker", kotlinx.serialization.json.JsonPrimitive(t)) }))
+        watched.value = watched.value + t
+    }
+
+    suspend fun removeWatch(ticker: String) {
+        val t = ticker.uppercase().trim()
+        send("DELETE", "/api/watchlist/" + URLEncoder.encode(t, "UTF-8"), null)
+        watched.value = watched.value - t
+    }
+
     suspend fun skips(): SkipsReport = Http.json.decodeFromString(SkipsReport.serializer(), get("/api/journal/skips", 90_000))
     suspend fun addSkip(s: SkipIn) { send("POST", "/api/journal/skips", Http.json.encodeToString(SkipIn.serializer(), s)) }
     suspend fun deleteSkip(id: Long) { send("DELETE", "/api/journal/skips/$id", null) }
@@ -589,6 +649,14 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
 
     private suspend fun poll(p: MarketsPrefs) {
         loadSummary()
+        // Watchlist alerts: new trades, filings, results, big moves, score jumps.
+        runCatching { Http.json.decodeFromString(WatchAlerts.serializer(), get("/api/watchlist/alerts?since=${p.lastWatchAlert}")) }.getOrNull()?.let { r ->
+            if (p.lastWatchAlert == 0.0) prefs.update { it.copy(lastWatchAlert = r.now) }
+            else if (r.alerts.isNotEmpty()) {
+                if (p.notifyWatch) notifyWatch(r.alerts)
+                prefs.update { it.copy(lastWatchAlert = r.alerts.maxOf { a -> a.at }) }
+            }
+        }
         runCatching { loadPicks() }.getOrNull()?.today?.let { t ->
             // Only notify when a stock that wasn't on the last list appears (hourly refreshes stay quiet otherwise).
             val now = t.picks.map { it.ticker }.sorted()
@@ -641,6 +709,28 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
             .setAutoCancel(true)
             .build()
         app.getSystemService(NotificationManager::class.java).notify(4401, n)
+    }
+
+    private fun notifyWatch(alerts: List<WatchAlert>) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val open = PendingIntent.getActivity(
+            app, 9, Intent(Intent.ACTION_VIEW, Uri.parse("nexus://markets")).setPackage(app.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val title = if (alerts.size == 1) "Watchlist · ${alerts[0].ticker}" else "Watchlist · ${alerts.size} updates"
+        val style = NotificationCompat.InboxStyle().also { s -> alerts.takeLast(6).forEach { s.addLine("${it.ticker}: ${it.text}") } }
+        val n = NotificationCompat.Builder(app, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText(alerts.last().let { "${it.ticker}: ${it.text}" })
+            .setStyle(if (alerts.size == 1) NotificationCompat.BigTextStyle().bigText(alerts[0].text) else style)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        app.getSystemService(NotificationManager::class.java).notify(4403, n)
     }
 
     private fun notifyPicks(t: PicksToday) {
