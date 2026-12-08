@@ -799,6 +799,22 @@ private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft
         p?.let { resp ->
             val t = resp.today
             item {
+                var style by remember(resp.settings.style) { mutableStateOf(resp.settings.style) }
+                var styleMsg by remember { mutableStateOf<String?>(null) }
+                Text("What kind of picks", color = Nx.Muted, fontSize = 12.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("swing" to "Swing (weeks)", "growth" to "Growth (months)", "quality" to "Long-term (years)").forEach { (k, l) ->
+                        Chip(l, style == k, Nx.Lime) {
+                            if (style != k) {
+                                style = k
+                                styleMsg = "Rebuilding the list for ${l.lowercase()}… tap ↻ at the top in a minute or two."
+                                scope.launch { runCatching { m.setPicksStyle(k) } }
+                            }
+                        }
+                    }
+                }
+                styleMsg?.let { Text(it, color = Nx.Amber, fontSize = 12.sp) }
+                Spacer(Modifier.height(6.dp))
                 var every by remember(resp.settings.interval) { mutableStateOf(resp.settings.interval) }
                 var nextAt by remember(resp.settings.nextAt) { mutableStateOf(resp.settings.nextAt) }
                 Text("Refresh the list", color = Nx.Muted, fontSize = 12.sp)
@@ -819,7 +835,7 @@ private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft
                     when {
                         t.day == null -> "The first list is built at the next refresh time. Check back then."
                         t.picks.isEmpty() -> "Nothing cleared every check on ${t.day}. That's a normal answer: no list beats a weak list."
-                        else -> "${t.day} · ${t.picks.size} of ${t.considered} stocks cleared every check" +
+                        else -> "${t.day} · ${t.styleLabel ?: ""} · ${t.picks.size} of ${t.considered} stocks cleared every check" +
                             (if (t.fromScreen > 0) " (${t.fromScreen} from the market-wide screen, ${t.fromSignals} from trade signals)" else "") +
                             ". Paper-trade them first."
                     },
@@ -851,11 +867,24 @@ private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft
                     pk.reasons.forEach { r ->
                         Text(r, color = if (r.startsWith("−")) Nx.Danger.copy(alpha = 0.9f) else Nx.Text.copy(alpha = 0.85f), fontSize = 12.sp)
                     }
+                    pk.plan?.let { pl ->
+                        Spacer(Modifier.height(6.dp))
+                        if (pl.stop != null && pl.target != null) {
+                            Row(Modifier.fillMaxWidth()) {
+                                Column(Modifier.weight(1f)) { Text("Stop-loss", color = Nx.Muted, fontSize = 11.sp); Text("$" + "%.2f".format(pl.stop) + " (${"%.0f".format(pl.stopPct ?: 0.0)}%)", color = Nx.Danger, fontSize = 13.sp) }
+                                Column(Modifier.weight(1f)) { Text("Target", color = Nx.Muted, fontSize = 11.sp); Text("$" + "%.2f".format(pl.target) + " (+${"%.0f".format(pl.targetPct ?: 0.0)}%)", color = Nx.Lime, fontSize = 13.sp) }
+                                Column(Modifier.weight(1f)) { Text("Give it", color = Nx.Muted, fontSize = 11.sp); Text(pl.horizon.orEmpty(), color = Nx.Text, fontSize = 13.sp) }
+                            }
+                            Text("Practice plan: sell if it hits either level, or reassess when the time's up.", color = Nx.Muted, fontSize = 10.sp)
+                        } else pl.horizon?.let { Text("Hold for $it", color = Nx.Muted, fontSize = 12.sp) }
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NexusButton("Paper trade", accent = Nx.Magenta) {
                             onLog(TradeDraft(ticker = pk.ticker, price = pk.price?.toString().orEmpty(), kind = "paper", signal = "other",
-                                note = "Daily pick ${t.day}, score ${pk.score}"))
+                                note = "Daily pick ${t.day}, score ${pk.score}" + (pk.plan?.let { pl ->
+                                    if (pl.stop != null && pl.target != null) ". Plan: stop ${"%.2f".format(pl.stop)}, target ${"%.2f".format(pl.target)}, ${pl.horizon}" else ""
+                                } ?: "")))
                         }
                         var skipped by remember(pk.ticker) { mutableStateOf<String?>(null) }
                         NexusButton(skipped ?: "Would skip", accent = Nx.Amber, enabled = skipped == null) {
