@@ -386,6 +386,7 @@ private fun JournalTab(reload: Int, onTicker: (String) -> Unit, onEdit: (TradeDr
                 skErr?.let { item { ErrorText(it) } }
                 sk?.let { rep -> skippedItems(rep, onTicker) { id -> scope.launch { runCatching { m.deleteSkip(id) }; local++ } } }
             }
+            if (view != "skipped") item { PortfolioPanel(view, reload + local, onTicker) }
             if (view != "skipped" && busy && r == null) item { Loading() }
             err?.let { item { ErrorText(it) } }
             r?.let { rep ->
@@ -998,4 +999,99 @@ private fun WatchRow(w: com.eoinknd16.nexus.markets.WatchItem, onTicker: (String
         confirmButton = { TextButton({ confirm = false; onRemove() }) { Text("Remove") } },
         dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } },
     )
+}
+
+
+// ---- portfolio value -------------------------------------------------------------------------------------
+
+@Composable
+private fun PortfolioPanel(kind: String, reloadKey: Int, onTicker: (String) -> Unit) {
+    val m = appContainer().markets
+    val scope = rememberCoroutineScope()
+    var bump by remember { mutableIntStateOf(0) }
+    val (pf, err, busy) = loader(Triple(kind, reloadKey, bump)) { m.portfolio(kind) }
+    var editStart by remember { mutableStateOf(false) }
+    var showPositions by remember(kind) { mutableStateOf(false) }
+    HoloPanel(Modifier.fillMaxWidth(), accent = if (kind == "paper") Nx.Magenta else Nx.Cyan) {
+        HudLabel(if (kind == "paper") "Paper portfolio" else "Trading 212 portfolio", color = if (kind == "paper") Nx.Magenta else Nx.Cyan)
+        if (busy && pf == null) Loading()
+        err?.let { Text(it, color = Nx.Danger, fontSize = 13.sp) }
+        pf?.let { p ->
+            p.error?.let { Text(it, color = Nx.Amber, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
+            if (p.error == null) {
+                val cur = p.currency
+                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp)) {
+                    Text(money(p.totalValue, cur), color = Nx.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(8.dp))
+                    val pl = p.unrealizedPl
+                    if (p.totalReturnPct != null) Text("${pct(p.totalReturnPct)} overall", color = pctColor(p.totalReturnPct), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    else if (pl != null) Text((if (pl >= 0) "+" else "") + money(pl, cur) + " open P/L", color = pctColor(pl), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    Column(Modifier.weight(1f)) { Text("Cash", color = Nx.Muted, fontSize = 11.sp); Text(money(p.cash, cur), color = Nx.Text, fontSize = 14.sp) }
+                    Column(Modifier.weight(1f)) { Text("Invested", color = Nx.Muted, fontSize = 11.sp); Text(money(p.investedValue, cur), color = Nx.Text, fontSize = 14.sp) }
+                    Column(Modifier.weight(1f)) {
+                        Text("Open P/L", color = Nx.Muted, fontSize = 11.sp)
+                        Text(money(p.unrealizedPl, cur), color = pctColor(p.unrealizedPl), fontSize = 14.sp)
+                    }
+                    p.realizedPl?.let { rp -> Column(Modifier.weight(1f)) { Text("Realised", color = Nx.Muted, fontSize = 11.sp); Text(money(rp, cur), color = pctColor(rp), fontSize = 14.sp) } }
+                }
+                if (p.history.size >= 2) {
+                    Spacer(Modifier.height(8.dp))
+                    MiniSpark(p.history.map { it.value }, Modifier.fillMaxWidth().height(60.dp))
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(p.history.first().day, color = Nx.Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                        Text(p.history.last().day, color = Nx.Muted, fontSize = 10.sp)
+                    }
+                } else Text("The value chart builds up one point a day.", color = Nx.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                if (p.positions.isNotEmpty()) {
+                    Text((if (showPositions) "Hide" else "Show") + " ${p.positions.size} position${if (p.positions.size > 1) "s" else ""}", color = Nx.Cyan, fontSize = 13.sp,
+                        modifier = Modifier.clickable { showPositions = !showPositions }.padding(vertical = 6.dp))
+                    if (showPositions) p.positions.forEach { ps ->
+                        Row(Modifier.fillMaxWidth().clickable { onTicker(ps.ticker) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(ps.ticker, color = Nx.Text, fontWeight = FontWeight.SemiBold)
+                                Text("${ps.quantity?.let { "%.4f".format(it).trimEnd('0').trimEnd('.') } ?: "?"} @ ${price(ps.averagePrice)} → ${price(ps.currentPrice)} ${ps.priceCurrency.orEmpty()}", color = Nx.Muted, fontSize = 11.sp)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(money(ps.value, cur), color = Nx.Text, fontSize = 14.sp)
+                                Text(pct(ps.profitLossPct), color = pctColor(ps.profitLossPct), fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+                if (kind == "paper") {
+                    Text("Started with ${money(p.startCash, cur)} · change", color = Nx.Muted, fontSize = 11.sp,
+                        modifier = Modifier.clickable { editStart = true }.padding(top = 4.dp))
+                }
+                p.note?.let { Text(it, color = Nx.Muted, fontSize = 10.sp) }
+            }
+        }
+    }
+    if (editStart) {
+        var amount by remember { mutableStateOf(pf?.startCash?.let { "%.0f".format(it) } ?: "10000") }
+        var cur by remember { mutableStateOf(pf?.currency ?: "EUR") }
+        AlertDialog(
+            onDismissRequest = { editStart = false },
+            title = { Text("Paper starting balance") },
+            text = {
+                Column {
+                    OutlinedTextField(amount, { amount = it }, label = { Text("Amount") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        listOf("EUR", "USD", "GBP").forEach { c -> Chip(c, cur == c) { cur = c } }
+                    }
+                    Text("Your paper cash = this, minus paper buys, plus paper sells.", color = Nx.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    val a = amount.replace(",", ".").toDoubleOrNull()
+                    if (a != null && a > 0) scope.launch { runCatching { m.setPaperStart(a, cur) }; bump++ }
+                    editStart = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton({ editStart = false }) { Text("Cancel") } },
+        )
+    }
 }
