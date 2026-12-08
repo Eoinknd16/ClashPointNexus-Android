@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -111,8 +112,10 @@ private val RANGES = listOf("1W" to 7L, "1M" to 30L, "3M" to 91L, "6M" to 182L, 
 fun PriceChart(points: List<Pair<String, Float>>, markers: List<ChartMarker>, currency: String?) {
     var range by remember { mutableStateOf("1Y") }
     var scrub by remember { mutableStateOf<Int?>(null) }
-    if (points.size < 2) {
-        Text("No price history available.", color = Nx.Muted, fontSize = 13.sp)
+    if (points.size < 10) {
+        val last = points.lastOrNull()
+        if (last != null) Text(price(last.second.toDouble()) + " " + (currency ?: ""), color = Nx.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        Text("Loading price history…", color = Nx.Muted, fontSize = 13.sp)
         return
     }
     val last = LocalDate.parse(points.last().first)
@@ -281,11 +284,27 @@ fun StockPage(symbol: String, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) 
                 info?.let { t ->
                     item {
                         HoloPanel(Modifier.fillMaxWidth()) {
-                            val pts = remember(t) {
+                            val serverPts = remember(t) {
                                 t.series.mapNotNull { a ->
                                     val d = (a.getOrNull(0) as? JsonPrimitive)?.content
                                     val v = (a.getOrNull(1) as? JsonPrimitive)?.content?.toFloatOrNull()
                                     if (d != null && v != null) d to v else null
+                                }
+                            }
+                            // Server has no history (Yahoo blocks cloud servers): fetch it from the phone instead.
+                            var phonePts by remember(symbol) { mutableStateOf<List<Pair<String, Float>>?>(null) }
+                            if (serverPts.size < 10) LaunchedEffect(symbol) {
+                                phonePts = runCatching { m.phoneHistory(symbol) }.getOrNull()
+                            }
+                            val pts = remember(serverPts, phonePts) {
+                                val ph = phonePts
+                                if (serverPts.size >= 10 || ph == null || ph.size < 10) serverPts
+                                else {
+                                    // Keep the server's live price as the latest point.
+                                    val live = serverPts.lastOrNull()
+                                    if (live != null && live.first > ph.last().first) ph + live
+                                    else if (live != null && live.first == ph.last().first) ph.dropLast(1) + live
+                                    else ph
                                 }
                             }
                             val markers = remember(t) {
