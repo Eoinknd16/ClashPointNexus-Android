@@ -537,6 +537,21 @@ sealed class HomeBlock {
         val realism: Float = 1f,
     ) : HomeBlock()
 
+    /** Markets: top signals from your NexusMarkets server (politicians, insiders, funds, Trump). */
+    @Serializable
+    @SerialName("markets")
+    data class Markets(
+        override val id: String = newId(),
+        override val visible: Boolean = true,
+        override val pin: BlockPin = BlockPin.None,
+        override val locked: Boolean = false,
+        val title: String = "Markets",
+        val maxItems: Int = 3,
+        val showHot: Boolean = true,
+        val showPerf: Boolean = true,
+        val framed: Boolean = true,
+    ) : HomeBlock()
+
     val kindLabel: String
         get() = when (this) {
             is Clock -> "Clock"
@@ -558,6 +573,7 @@ sealed class HomeBlock {
             is Note -> "Note"
             is Countdown -> "Countdown"
             is Photo -> "Photo"
+            is Markets -> "Markets"
         }
 
     fun withVisible(v: Boolean): HomeBlock = copyMeta(visible = v)
@@ -584,6 +600,7 @@ sealed class HomeBlock {
         is Note -> copy(visible = visible, pin = pin, locked = locked)
         is Countdown -> copy(visible = visible, pin = pin, locked = locked)
         is Photo -> copy(visible = visible, pin = pin, locked = locked)
+        is Markets -> copy(visible = visible, pin = pin, locked = locked)
     }
 }
 

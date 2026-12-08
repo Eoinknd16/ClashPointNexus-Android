@@ -1,0 +1,375 @@
+package com.eoinknd16.nexus.markets
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.eoinknd16.nexus.R
+import com.eoinknd16.nexus.core.Http
+import com.eoinknd16.nexus.core.HttpException
+import com.eoinknd16.nexus.core.JsonStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+
+/**
+ * Markets: a feed of trades by US politicians, company insiders, big funds and
+ * Trump's disclosures, plus your own trade journal. The data comes from your
+ * NexusMarkets server (github.com/Eoinknd16/NexusMarkets) on the Oracle VPS.
+ * Nothing here talks to Trading 212 or can place a trade.
+ */
+@Serializable
+data class MarketsPrefs(
+    /** e.g. http://130.162.188.190:8787 */
+    val serverUrl: String = "",
+    val token: String = "",
+    /** Notify about new items scoring at least this much. 0 = off. */
+    val notifyMinScore: Int = 70,
+    val pollMinutes: Int = 30,
+    /** created_at of the newest item already notified about (server time, seconds). */
+    val lastNotified: Double = 0.0,
+    val lastSeenFeed: Double = 0.0,
+) {
+    val ready: Boolean get() = serverUrl.isNotBlank()
+}
+
+@Serializable
+data class T212(val available: Boolean = false, val ticker: String? = null, val name: String? = null, val currency: String? = null)
+
+@Serializable
+data class Perf(
+    @kotlinx.serialization.SerialName("from_price") val fromPrice: Double? = null,
+    val price: Double? = null,
+    @kotlinx.serialization.SerialName("change_pct") val changePct: Double? = null,
+    val currency: String? = null,
+)
+
+@Serializable
+data class MarketEvent(
+    val id: String,
+    val source: String,
+    val actor: String,
+    val side: String,
+    val title: String,
+    val ticker: String? = null,
+    val asset: String? = null,
+    @kotlinx.serialization.SerialName("amount_low") val amountLow: Double? = null,
+    @kotlinx.serialization.SerialName("amount_high") val amountHigh: Double? = null,
+    @kotlinx.serialization.SerialName("traded_on") val tradedOn: String? = null,
+    @kotlinx.serialization.SerialName("disclosed_on") val disclosedOn: String? = null,
+    val url: String? = null,
+    val score: Int = 0,
+    val reasons: List<String> = emptyList(),
+    @kotlinx.serialization.SerialName("created_at") val createdAt: Double = 0.0,
+    val t212: T212? = null,
+    @kotlinx.serialization.SerialName("since_disclosed") val sinceDisclosed: Perf? = null,
+    val detail: Map<String, JsonElement> = emptyMap(),
+) {
+    /** A detail field as text ("CEO", "12.5"), or null. */
+    fun d(key: String): String? = (detail[key] as? JsonPrimitive)?.takeUnless { it is kotlinx.serialization.json.JsonNull }?.content
+}
+
+@Serializable
+data class Feed(val items: List<MarketEvent> = emptyList(), val credit: String? = null, val now: Double = 0.0)
+
+@Serializable
+data class HotTicker(val ticker: String, val sources: Int = 0, val n: Int = 0, val top: Int = 0)
+
+@Serializable
+data class Summary(
+    val top: List<MarketEvent> = emptyList(),
+    val counts: Map<String, Int> = emptyMap(),
+    val hot: List<HotTicker> = emptyList(),
+    val credit: String? = null,
+)
+
+@Serializable
+data class NewsItem(val title: String? = null, val url: String? = null, val source: String? = null, val published: String? = null)
+
+@Serializable
+data class Quote(val price: Double? = null, @kotlinx.serialization.SerialName("prev_close") val prevClose: Double? = null, val currency: String? = null, val name: String? = null)
+
+@Serializable
+data class TickerInfo(
+    val symbol: String,
+    val quote: Quote? = null,
+    /** [["2026-01-02", 123.4], ...] */
+    val series: List<JsonArray> = emptyList(),
+    val events: List<MarketEvent> = emptyList(),
+    val news: List<NewsItem> = emptyList(),
+    val t212: T212? = null,
+) {
+    val closes: List<Float> get() = series.mapNotNull { (it.getOrNull(1) as? JsonPrimitive)?.content?.toFloatOrNull() }
+}
+
+// ---- journal --------------------------------------------------------------------------------
+
+@Serializable
+data class TradeIn(
+    val ticker: String,
+    val side: String,
+    val qty: Double,
+    val price: Double,
+    val currency: String? = null,
+    val fees: Double = 0.0,
+    @kotlinx.serialization.SerialName("traded_on") val tradedOn: String,
+    val signal: String = "own",
+    @kotlinx.serialization.SerialName("event_id") val eventId: String? = null,
+    val note: String? = null,
+)
+
+@Serializable
+data class Trade(
+    val id: Long,
+    val ticker: String,
+    val side: String,
+    val qty: Double,
+    val price: Double,
+    val currency: String? = null,
+    val fees: Double = 0.0,
+    @kotlinx.serialization.SerialName("traded_on") val tradedOn: String,
+    val signal: String = "own",
+    @kotlinx.serialization.SerialName("event_id") val eventId: String? = null,
+    val note: String? = null,
+) {
+    fun toIn() = TradeIn(ticker, side, qty, price, currency, fees, tradedOn, signal, eventId, note)
+}
+
+@Serializable
+data class Position(
+    val ticker: String,
+    val status: String,
+    val qty: Double,
+    val signal: String = "own",
+    val opened: String,
+    val closed: String? = null,
+    val days: Int = 0,
+    val entry: Double? = null,
+    val price: Double? = null,
+    val exit: Double? = null,
+    @kotlinx.serialization.SerialName("price_now") val priceNow: Double? = null,
+    @kotlinx.serialization.SerialName("return_pct") val returnPct: Double? = null,
+    @kotlinx.serialization.SerialName("spy_pct") val spyPct: Double? = null,
+    @kotlinx.serialization.SerialName("vs_spy_pct") val vsSpyPct: Double? = null,
+    val pnl: Double? = null,
+    val currency: String? = null,
+    @kotlinx.serialization.SerialName("signal_title") val signalTitle: String? = null,
+    @kotlinx.serialization.SerialName("days_after_signal") val daysAfterSignal: Int? = null,
+) {
+    val entryPrice: Double? get() = entry ?: price
+}
+
+@Serializable
+data class SignalStats(
+    val positions: Int = 0,
+    val closed: Int = 0,
+    val open: Int = 0,
+    @kotlinx.serialization.SerialName("win_rate_pct") val winRatePct: Double = 0.0,
+    @kotlinx.serialization.SerialName("avg_return_pct") val avgReturnPct: Double = 0.0,
+    @kotlinx.serialization.SerialName("avg_vs_spy_pct") val avgVsSpyPct: Double? = null,
+    @kotlinx.serialization.SerialName("beat_spy") val beatSpy: Int = 0,
+    @kotlinx.serialization.SerialName("beat_spy_of") val beatSpyOf: Int = 0,
+    @kotlinx.serialization.SerialName("avg_days_held") val avgDaysHeld: Double = 0.0,
+    val pnl: Double = 0.0,
+    val best: String? = null,
+    val worst: String? = null,
+)
+
+@Serializable
+data class JournalReport(
+    val trades: List<Trade> = emptyList(),
+    val closed: List<Position> = emptyList(),
+    val open: List<Position> = emptyList(),
+    val warnings: List<String> = emptyList(),
+    val overall: SignalStats? = null,
+    @kotlinx.serialization.SerialName("by_signal") val bySignal: Map<String, SignalStats> = emptyMap(),
+    val insights: List<String> = emptyList(),
+    val note: String? = null,
+)
+
+@Serializable
+data class SourceBacktest(
+    val n: Int = 0,
+    val n30: Int = 0,
+    val n90: Int = 0,
+    @kotlinx.serialization.SerialName("avg_ret_30") val avgRet30: Double? = null,
+    @kotlinx.serialization.SerialName("avg_excess_30") val avgExcess30: Double? = null,
+    @kotlinx.serialization.SerialName("beat_spy_pct_30") val beatSpyPct30: Double? = null,
+    @kotlinx.serialization.SerialName("avg_ret_90") val avgRet90: Double? = null,
+    @kotlinx.serialization.SerialName("avg_excess_90") val avgExcess90: Double? = null,
+    @kotlinx.serialization.SerialName("beat_spy_pct_90") val beatSpyPct90: Double? = null,
+    val actor: String? = null,
+)
+
+@Serializable
+data class SignalBacktest(
+    val pending: Boolean = false,
+    val updated: String? = null,
+    @kotlinx.serialization.SerialName("by_source") val bySource: Map<String, SourceBacktest> = emptyMap(),
+    @kotlinx.serialization.SerialName("by_score") val byScore: Map<String, SourceBacktest> = emptyMap(),
+    @kotlinx.serialization.SerialName("top_actors") val topActors: List<SourceBacktest> = emptyList(),
+    val note: String? = null,
+)
+
+val SOURCE_LABELS = mapOf(
+    "congress" to "Congress", "insider" to "Insiders", "fund" to "Funds", "trump" to "Trump",
+    "news" to "News", "own" to "My own idea", "other" to "Other",
+)
+
+// ---- client -----------------------------------------------------------------------------------
+
+class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, private val scope: CoroutineScope) {
+    /** Last summary, for the home block (so it shows instantly). */
+    val summary = MutableStateFlow<Summary?>(null)
+    val error = MutableStateFlow<String?>(null)
+
+    private fun base(p: MarketsPrefs): String {
+        val u = p.serverUrl.trim().trimEnd('/')
+        return if (u.startsWith("http://") || u.startsWith("https://")) u else "http://$u"
+    }
+
+    private fun headers(p: MarketsPrefs) =
+        if (p.token.isBlank()) emptyMap() else mapOf("Authorization" to "Bearer ${p.token.trim()}")
+
+    private suspend fun get(path: String, timeoutMs: Long = 30_000): String {
+        val p = prefs.get()
+        check(p.ready) { "Set your NexusMarkets server in Markets settings" }
+        return try {
+            Http.getText(base(p) + path, headers(p), timeoutMs)
+        } catch (e: HttpException) {
+            throw IllegalStateException(if (e.code == 401) "Server rejected the token. Check it in Markets settings." else "Server error (${e.code})")
+        }
+    }
+
+    private suspend fun send(verb: String, path: String, body: String?): String = withContext(Dispatchers.IO) {
+        val p = prefs.get()
+        check(p.ready) { "Set your NexusMarkets server in Markets settings" }
+        val rb = body?.toRequestBody("application/json; charset=utf-8".toMediaType())
+        val req = Request.Builder().url(base(p) + path).apply {
+            headers(p).forEach { (k, v) -> header(k, v) }
+            method(verb, rb)
+        }.build()
+        Http.client.newBuilder().callTimeout(30, TimeUnit.SECONDS).build().newCall(req).execute().use { r ->
+            val text = r.body?.string().orEmpty()
+            if (!r.isSuccessful) throw IllegalStateException(
+                if (r.code == 422) "The server didn't accept that trade: check the numbers and date." else "Server error (${r.code})",
+            )
+            text
+        }
+    }
+
+    suspend fun feed(source: String? = null, minScore: Int = 0, limit: Int = 40): Feed {
+        val q = buildString {
+            append("/api/feed?limit=$limit&min_score=$minScore")
+            if (source != null) append("&source=$source")
+        }
+        return Http.json.decodeFromString(Feed.serializer(), get(q, 60_000))
+    }
+
+    suspend fun loadSummary(): Summary {
+        val s = Http.json.decodeFromString(Summary.serializer(), get("/api/summary", 60_000))
+        summary.value = s
+        error.value = null
+        return s
+    }
+
+    suspend fun ticker(symbol: String): TickerInfo =
+        Http.json.decodeFromString(TickerInfo.serializer(), get("/api/ticker/" + URLEncoder.encode(symbol.uppercase(), "UTF-8"), 60_000))
+
+    suspend fun journal(): JournalReport = Http.json.decodeFromString(JournalReport.serializer(), get("/api/journal/report", 90_000))
+
+    suspend fun signalStats(): SignalBacktest = Http.json.decodeFromString(SignalBacktest.serializer(), get("/api/signals/stats"))
+
+    suspend fun addTrade(t: TradeIn) { send("POST", "/api/journal/trades", Http.json.encodeToString(TradeIn.serializer(), t)) }
+    suspend fun editTrade(id: Long, t: TradeIn) { send("PUT", "/api/journal/trades/$id", Http.json.encodeToString(TradeIn.serializer(), t)) }
+    suspend fun deleteTrade(id: Long) { send("DELETE", "/api/journal/trades/$id", null) }
+
+    suspend fun health(): String = get("/api/health", 15_000)
+
+    // ---- background: keep the home block fresh and notify about strong new signals --------------
+
+    private var started = false
+
+    fun start() {
+        if (started) return
+        started = true
+        createChannel()
+        scope.launch {
+            delay(8_000)
+            while (true) {
+                val p = prefs.get()
+                if (p.ready) runCatching { poll(p) }.onFailure { error.value = it.message }
+                delay(p.pollMinutes.coerceIn(10, 240) * 60_000L)
+            }
+        }
+    }
+
+    private suspend fun poll(p: MarketsPrefs) {
+        loadSummary()
+        if (p.notifyMinScore <= 0) return
+        val feed = feed(minScore = p.notifyMinScore, limit = 20)
+        val fresh = feed.items.filter { it.createdAt > p.lastNotified }
+        if (p.lastNotified == 0.0) {
+            // First run: don't flood with everything that's already there.
+            prefs.update { it.copy(lastNotified = feed.items.maxOfOrNull { e -> e.createdAt } ?: feed.now) }
+            return
+        }
+        if (fresh.isEmpty()) return
+        notify(fresh)
+        prefs.update { it.copy(lastNotified = fresh.maxOf { e -> e.createdAt }) }
+    }
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = app.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Market signals", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "New trades by politicians, insiders and funds that score above your threshold"
+        })
+    }
+
+    private fun notify(items: List<MarketEvent>) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val open = PendingIntent.getActivity(
+            app, 7, Intent(Intent.ACTION_VIEW, Uri.parse("nexus://markets")).setPackage(app.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val top = items.maxBy { it.score }
+        val title = if (items.size == 1) "${SOURCE_LABELS[top.source] ?: "Signal"} · score ${top.score}" else "${items.size} new market signals"
+        val style = NotificationCompat.InboxStyle().also { s -> items.sortedByDescending { it.score }.take(5).forEach { s.addLine(it.title) } }
+        val n = NotificationCompat.Builder(app, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText(top.title)
+            .setStyle(if (items.size == 1) NotificationCompat.BigTextStyle().bigText(top.title + "\n" + top.reasons.joinToString(" · ")) else style)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        app.getSystemService(NotificationManager::class.java).notify(4401, n)
+    }
+
+    companion object {
+        const val CHANNEL = "markets"
+    }
+}
