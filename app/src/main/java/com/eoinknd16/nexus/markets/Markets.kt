@@ -52,6 +52,7 @@ data class MarketsPrefs(
     /** Notify when the daily picks are ready. */
     val notifyPicks: Boolean = true,
     val lastPicksDay: String = "",
+    val lastPicksSet: String = "",
 ) {
     val ready: Boolean get() = serverUrl.isNotBlank()
 }
@@ -241,7 +242,15 @@ data class PickTrack(
 )
 
 @Serializable
-data class PicksResponse(val today: PicksToday = PicksToday(), val track: PickTrack = PickTrack())
+data class PicksSettings(
+    val interval: String = "daily",
+    val options: Map<String, String> = emptyMap(),
+    @kotlinx.serialization.SerialName("last_built") val lastBuilt: Double? = null,
+    @kotlinx.serialization.SerialName("next_at") val nextAt: Double? = null,
+)
+
+@Serializable
+data class PicksResponse(val today: PicksToday = PicksToday(), val track: PickTrack = PickTrack(), val settings: PicksSettings = PicksSettings())
 
 @Serializable
 data class SearchHit(val symbol: String, val name: String? = null)
@@ -535,6 +544,9 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
         return p
     }
 
+    suspend fun setPicksInterval(v: String): PicksSettings =
+        Http.json.decodeFromString(PicksSettings.serializer(), send("PUT", "/api/picks/settings", "{\"interval\":\"$v\"}"))
+
     suspend fun skips(): SkipsReport = Http.json.decodeFromString(SkipsReport.serializer(), get("/api/journal/skips", 90_000))
     suspend fun addSkip(s: SkipIn) { send("POST", "/api/journal/skips", Http.json.encodeToString(SkipIn.serializer(), s)) }
     suspend fun deleteSkip(id: Long) { send("DELETE", "/api/journal/skips/$id", null) }
@@ -574,9 +586,13 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
     private suspend fun poll(p: MarketsPrefs) {
         loadSummary()
         runCatching { loadPicks() }.getOrNull()?.today?.let { t ->
-            if (t.day != null && t.day != p.lastPicksDay && t.picks.isNotEmpty() && p.notifyPicks) {
-                if (p.lastPicksDay.isNotEmpty()) notifyPicks(t)
-                prefs.update { it.copy(lastPicksDay = t.day) }
+            // Only notify when a stock that wasn't on the last list appears (hourly refreshes stay quiet otherwise).
+            val now = t.picks.map { it.ticker }.sorted()
+            val before = p.lastPicksSet.split(',').filter { it.isNotBlank() }.toSet()
+            val fresh = t.picks.filter { it.ticker !in before }
+            if (now.joinToString(",") != p.lastPicksSet) {
+                if (fresh.isNotEmpty() && p.notifyPicks && (p.lastPicksSet.isNotEmpty() || p.lastPicksDay.isNotEmpty())) notifyPicks(t.copy(picks = fresh))
+                prefs.update { it.copy(lastPicksSet = now.joinToString(","), lastPicksDay = t.day ?: it.lastPicksDay) }
             }
         }
         if (p.notifyMinScore <= 0) return
@@ -634,7 +650,7 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
         )
         val n = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Today's picks: " + t.picks.joinToString(", ") { it.ticker })
+            .setContentTitle("New picks: " + t.picks.joinToString(", ") { it.ticker })
             .setContentText(t.picks.joinToString(" · ") { "${it.ticker} ${it.score}" })
             .setContentIntent(open)
             .setAutoCancel(true)

@@ -796,9 +796,25 @@ private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft
         p?.let { resp ->
             val t = resp.today
             item {
+                var every by remember(resp.settings.interval) { mutableStateOf(resp.settings.interval) }
+                var nextAt by remember(resp.settings.nextAt) { mutableStateOf(resp.settings.nextAt) }
+                Text("Refresh the list", color = Nx.Muted, fontSize = 12.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("hourly" to "Hourly", "4h" to "Every 4h", "daily" to "Daily", "weekly" to "Weekly").forEach { (k, l) ->
+                        Chip(l, every == k, Nx.Magenta) {
+                            every = k
+                            scope.launch { runCatching { m.setPicksInterval(k) }.onSuccess { nextAt = it.nextAt } }
+                        }
+                    }
+                }
+                val desc = resp.settings.options[every]
+                val next = nextAt?.let { java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date((it * 1000).toLong())) }
+                Text(listOfNotNull(desc, next?.let { "next around $it" }).joinToString(" · "), color = Nx.Muted, fontSize = 12.sp)
+                if (every == "hourly" || every == "4h") Text("Runs on weekdays while the US market is open; prices and signals don't change outside it.", color = Nx.Muted, fontSize = 11.sp)
+                Spacer(Modifier.height(8.dp))
                 Text(
                     when {
-                        t.day == null -> "Today's list is built once a day, before the US market opens (12:00 Irish time). Check back then."
+                        t.day == null -> "The first list is built at the next refresh time. Check back then."
                         t.picks.isEmpty() -> "Nothing cleared every check on ${t.day}. That's a normal answer: no list beats a weak list."
                         else -> "${t.day} · ${t.picks.size} of ${t.considered} stocks with strong signals cleared every check. Paper-trade them first."
                     },
