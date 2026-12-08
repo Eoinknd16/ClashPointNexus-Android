@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -277,6 +278,8 @@ fun StockPage(symbol: String, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) 
                             val sub = listOfNotNull(co?.name ?: info?.quote?.name, co?.exchange).joinToString(" · ")
                             if (sub.isNotBlank()) Text(sub, color = Nx.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        WatchButton(symbol)
+                        Spacer(Modifier.width(8.dp))
                         IconBtn(Icons.Filled.Close) { onClose() }
                     }
                 }
@@ -530,5 +533,21 @@ private fun ReviewPanel(symbol: String, price: Double?, currency: String?, onClo
                 }
             }
         }
+    }
+}
+
+
+/** Star-style toggle: add this stock to / remove it from your watchlist. */
+@Composable
+private fun WatchButton(symbol: String) {
+    val m = appContainer().markets
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val watched by m.watched.collectAsStateWithLifecycle()
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (watched.isEmpty()) runCatching { m.watchlist() } }
+    val on = symbol.uppercase() in watched
+    NexusButton(if (busy) "…" else if (on) "Watching ✓" else "Watch", accent = if (on) Nx.Lime else Nx.Cyan, enabled = !busy) {
+        busy = true
+        scope.launch { runCatching { if (on) m.removeWatch(symbol) else m.addWatch(symbol) }; busy = false }
     }
 }

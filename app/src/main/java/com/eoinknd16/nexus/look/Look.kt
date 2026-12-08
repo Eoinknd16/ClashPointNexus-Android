@@ -558,6 +558,8 @@ sealed class HomeBlock {
         val showSignals: Boolean = true,
         /** Today's daily picks at the top. */
         val showPicks: Boolean = true,
+        /** Include your Markets watchlist in the price rows. */
+        val includeWatchlist: Boolean = true,
     ) : HomeBlock()
 
     val kindLabel: String
