@@ -230,6 +230,101 @@ data class SignalBacktest(
     val note: String? = null,
 )
 
+// ---- company page ---------------------------------------------------------------------------
+
+@Serializable
+data class CQuote(val price: Double? = null, @kotlinx.serialization.SerialName("prev_close") val prevClose: Double? = null, val currency: String? = null)
+
+@Serializable
+data class PriceStats(
+    @kotlinx.serialization.SerialName("change_1w_pct") val w1: Double? = null,
+    @kotlinx.serialization.SerialName("change_1m_pct") val m1: Double? = null,
+    @kotlinx.serialization.SerialName("change_3m_pct") val m3: Double? = null,
+    @kotlinx.serialization.SerialName("change_6m_pct") val m6: Double? = null,
+    @kotlinx.serialization.SerialName("change_ytd_pct") val ytd: Double? = null,
+    @kotlinx.serialization.SerialName("change_1y_pct") val y1: Double? = null,
+    @kotlinx.serialization.SerialName("change_5y_pct") val y5: Double? = null,
+    @kotlinx.serialization.SerialName("high_52w") val high52: Double? = null,
+    @kotlinx.serialization.SerialName("low_52w") val low52: Double? = null,
+    @kotlinx.serialization.SerialName("from_high_pct") val fromHigh: Double? = null,
+    @kotlinx.serialization.SerialName("volatility_pct") val volatility: Double? = null,
+    @kotlinx.serialization.SerialName("max_drawdown_1y_pct") val drawdown: Double? = null,
+    val beta: Double? = null,
+    @kotlinx.serialization.SerialName("vs_spy_1y_pct") val vsSpy1y: Double? = null,
+)
+
+@Serializable
+data class QuarterRow(val q: String, val revenue: Double? = null, @kotlinx.serialization.SerialName("net_income") val netIncome: Double? = null)
+
+@Serializable
+data class Fundamentals(
+    @kotlinx.serialization.SerialName("revenue_ttm") val revenueTtm: Double? = null,
+    @kotlinx.serialization.SerialName("revenue_growth_yoy_pct") val revenueGrowth: Double? = null,
+    @kotlinx.serialization.SerialName("net_income_ttm") val netIncomeTtm: Double? = null,
+    @kotlinx.serialization.SerialName("eps_ttm") val epsTtm: Double? = null,
+    @kotlinx.serialization.SerialName("profit_margin_pct") val margin: Double? = null,
+    val quarters: List<QuarterRow> = emptyList(),
+    val cash: Double? = null,
+    @kotlinx.serialization.SerialName("long_term_debt") val debt: Double? = null,
+    @kotlinx.serialization.SerialName("shares_outstanding") val shares: Double? = null,
+)
+
+@Serializable
+data class Earnings(
+    val date: String? = null,
+    val confirmed: Boolean = false,
+    @kotlinx.serialization.SerialName("eps_estimate") val epsEstimate: Double? = null,
+    val time: String? = null,
+)
+
+@Serializable
+data class Analysts(val buy: Int = 0, val hold: Int = 0, val sell: Int = 0, val total: Int = 0, val period: String? = null)
+
+@Serializable
+data class About(val title: String? = null, val text: String? = null, val url: String? = null)
+
+@Serializable
+data class Filing(val form: String, val filed: String, val url: String? = null, val level: String = "info", val what: String = "")
+
+@Serializable
+data class Flag(val level: String = "info", val text: String = "")
+
+@Serializable
+data class CompanyInfo(
+    val symbol: String,
+    val name: String? = null,
+    val industry: String? = null,
+    val exchange: String? = null,
+    val website: String? = null,
+    val logo: String? = null,
+    val country: String? = null,
+    val quote: CQuote? = null,
+    @kotlinx.serialization.SerialName("price_stats") val stats: PriceStats? = null,
+    val fundamentals: Fundamentals? = null,
+    @kotlinx.serialization.SerialName("market_cap") val marketCap: Double? = null,
+    @kotlinx.serialization.SerialName("pe_ratio") val pe: Double? = null,
+    @kotlinx.serialization.SerialName("dividend_yield_pct") val dividendYield: Double? = null,
+    val earnings: Earnings? = null,
+    val analysts: Analysts? = null,
+    val about: About? = null,
+    val filings: List<Filing> = emptyList(),
+    val t212: T212? = null,
+    @kotlinx.serialization.SerialName("things_to_know") val flags: List<Flag> = emptyList(),
+    val finnhub: Boolean = false,
+)
+
+@Serializable
+data class WatchQuote(
+    val symbol: String,
+    val price: Double? = null,
+    val currency: String? = null,
+    @kotlinx.serialization.SerialName("change_pct") val changePct: Double? = null,
+    val spark: List<Double> = emptyList(),
+)
+
+@Serializable
+data class Quotes(val quotes: List<WatchQuote> = emptyList())
+
 val SOURCE_LABELS = mapOf(
     "congress" to "Congress", "insider" to "Insiders", "fund" to "Funds", "trump" to "Trump",
     "news" to "News", "own" to "My own idea", "other" to "Other",
@@ -241,6 +336,10 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
     /** Last summary, for the home block (so it shows instantly). */
     val summary = MutableStateFlow<Summary?>(null)
     val error = MutableStateFlow<String?>(null)
+    /** Watchlist prices for the home block. */
+    val quotes = MutableStateFlow<List<WatchQuote>>(emptyList())
+    /** Set by the home block to open a stock page when Markets opens. */
+    val openTicker = MutableStateFlow<String?>(null)
 
     private fun base(p: MarketsPrefs): String {
         val u = p.serverUrl.trim().trimEnd('/')
@@ -294,6 +393,16 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
 
     suspend fun ticker(symbol: String): TickerInfo =
         Http.json.decodeFromString(TickerInfo.serializer(), get("/api/ticker/" + URLEncoder.encode(symbol.uppercase(), "UTF-8"), 60_000))
+
+    suspend fun company(symbol: String): CompanyInfo =
+        Http.json.decodeFromString(CompanyInfo.serializer(), get("/api/company/" + URLEncoder.encode(symbol.uppercase(), "UTF-8"), 90_000))
+
+    suspend fun loadQuotes(symbols: List<String>, holdings: Boolean): List<WatchQuote> {
+        val q = "/api/quotes?symbols=" + URLEncoder.encode(symbols.joinToString(","), "UTF-8") + "&holdings=$holdings"
+        val list = Http.json.decodeFromString(Quotes.serializer(), get(q, 60_000)).quotes
+        quotes.value = list
+        return list
+    }
 
     suspend fun journal(): JournalReport = Http.json.decodeFromString(JournalReport.serializer(), get("/api/journal/report", 90_000))
 

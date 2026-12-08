@@ -400,6 +400,12 @@ private fun BlockEditor(block: HomeBlock, onDismiss: () -> Unit, onEdit: (HomeEd
             }
             is HomeBlock.Markets -> {
                 TextRow("Heading", block.title) { set(block.copy(title = it)) }
+                ToggleRow("Watchlist with prices", block.showWatchlist) { set(block.copy(showWatchlist = it)) }
+                if (block.showWatchlist) {
+                    TextRow("Watchlist tickers", block.watchlist, "SPY,NVDA,AAPL") { set(block.copy(watchlist = it.uppercase())) }
+                    ToggleRow("Include stocks I hold", block.includeHoldings, "Open positions from your trade journal") { set(block.copy(includeHoldings = it)) }
+                }
+                ToggleRow("Top signals", block.showSignals) { set(block.copy(showSignals = it)) }
                 SliderRow("Signals shown", block.maxItems.toFloat(), 1f..8f, { "${it.roundToInt()}" }) { set(block.copy(maxItems = it.roundToInt())) }
                 ToggleRow("Hot tickers row", block.showHot, "Stocks bought by more than one group lately") { set(block.copy(showHot = it)) }
                 ToggleRow("Move since disclosed", block.showPerf) { set(block.copy(showPerf = it)) }
