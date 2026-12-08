@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -102,10 +103,11 @@ data class TradeDraft(
     val signal: String = "own",
     val eventId: String? = null,
     val note: String = "",
+    val kind: String = "paper",
 ) {
     companion object {
         fun from(t: Trade) = TradeDraft(t.id, t.ticker, t.side, t.qty.clean(), t.price.clean(), t.currency ?: "USD",
-            t.fees.clean(), t.tradedOn, t.signal, t.eventId, t.note.orEmpty())
+            t.fees.clean(), t.tradedOn, t.signal, t.eventId, t.note.orEmpty(), t.kind)
 
         fun fromEvent(e: MarketEvent) = TradeDraft(ticker = e.ticker.orEmpty(), signal = e.source.takeIf { it in SOURCE_LABELS } ?: "other",
             eventId = e.id, price = e.sinceDisclosed?.price?.clean().orEmpty(), currency = e.sinceDisclosed?.currency ?: "USD")
@@ -124,6 +126,7 @@ fun MarketsScreen() {
     val prefs by m.prefs.state.collectAsStateWithLifecycle()
     var tab by remember { mutableStateOf(Tab.Feed) }
     var showSettings by remember { mutableStateOf(false) }
+    var showSearch by remember { mutableStateOf(false) }
     var openTicker by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf<TradeDraft?>(null) }
     var reload by remember { mutableIntStateOf(0) }
@@ -131,6 +134,7 @@ fun MarketsScreen() {
     NexusBackdrop(intensity = 0.6f) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             ScreenHeader("Markets", if (prefs.ready) "politicians · insiders · funds · you" else "not set up") {
+                if (prefs.ready) IconBtn(Icons.Filled.Search) { showSearch = true }
                 IconBtn(Icons.Filled.Refresh) { reload++ }
                 IconBtn(Icons.Filled.Settings) { showSettings = true }
             }
@@ -153,6 +157,7 @@ fun MarketsScreen() {
         }
     }
     if (showSettings) SettingsDialog(prefs) { showSettings = false; reload++ }
+    if (showSearch) SearchDialog(onClose = { showSearch = false }) { sym -> showSearch = false; openTicker = sym }
     // The home block can ask for a stock page to open.
     val requested by m.openTicker.collectAsStateWithLifecycle()
     LaunchedEffect(requested) { requested?.let { openTicker = it; m.openTicker.value = null } }
@@ -242,9 +247,23 @@ fun EventCard(e: MarketEvent, onTicker: (String) -> Unit, onLog: (MarketEvent) -
             }
             e.d("credit")?.let { Text(it, color = Nx.Muted, fontSize = 11.sp) }
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 e.ticker?.let { t -> NexusButton(t) { onTicker(t) } }
                 if (e.ticker != null) NexusButton("Log trade", accent = Nx.Lime) { onLog(e) }
+                if (e.ticker != null) {
+                    val m = appContainer().markets
+                    val scope = rememberCoroutineScope()
+                    var skipped by remember(e.id) { mutableStateOf<String?>(null) }
+                    NexusButton(skipped ?: "Would skip", accent = Nx.Amber, enabled = skipped == null) {
+                        skipped = "Saving…"
+                        scope.launch {
+                            skipped = runCatching {
+                                m.addSkip(com.eoinknd16.nexus.markets.SkipIn(e.ticker, e.sinceDisclosed?.price, e.id, e.score))
+                                "Skipped ✓"
+                            }.getOrElse { "Failed" }
+                        }
+                    }
+                }
                 e.url?.let { u -> NexusButton("Filing", accent = Nx.Muted) { runCatching { uri.openUri(u) } } }
             }
         }
@@ -346,17 +365,35 @@ private fun JournalTab(reload: Int, onTicker: (String) -> Unit, onEdit: (TradeDr
     val m = appContainer().markets
     val scope = rememberCoroutineScope()
     var local by remember { mutableIntStateOf(0) }
-    val (r, err, busy) = loader(reload to local) { m.journal() }
+    var view by remember { mutableStateOf("paper") }
+    val (r, err, busy) = loader(Triple(reload, local, view)) { if (view == "skipped") null else m.journal(view) }
+    val (sk, skErr, skBusy) = loader(Triple(reload, local, view)) { if (view == "skipped") m.skips() else null }
     var confirmDelete by remember { mutableStateOf<Trade?>(null) }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(12.dp, 12.dp, 12.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (busy && r == null) item { Loading() }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip("Paper", view == "paper", Nx.Magenta) { view = "paper" }
+                    Chip("Real", view == "real") { view = "real" }
+                    Chip("Skipped", view == "skipped", Nx.Amber) { view = "skipped" }
+                }
+            }
+            if (view == "skipped") {
+                if (skBusy && sk == null) item { Loading() }
+                skErr?.let { item { ErrorText(it) } }
+                sk?.let { rep -> skippedItems(rep, onTicker) { id -> scope.launch { runCatching { m.deleteSkip(id) }; local++ } } }
+            }
+            if (view != "skipped" && busy && r == null) item { Loading() }
             err?.let { item { ErrorText(it) } }
             r?.let { rep ->
                 if (rep.trades.isEmpty()) item {
                     HoloPanel(Modifier.fillMaxWidth()) {
-                        Text("Log the trades you make on Trading 212", color = Nx.Text, fontWeight = FontWeight.SemiBold)
-                        Text("Add each buy and sell with the price you got. Use \"Log trade\" on a feed item to link a trade to the signal that prompted it, so Nexus can show which signals work for you.", color = Nx.Muted, fontSize = 13.sp)
+                        Text(if (view == "paper") "No paper trades yet" else "No real trades logged", color = Nx.Text, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (view == "paper") "Paper trades are practice: log what you would buy, at today's price, and Nexus tracks it against the S&P 500 as if you had. Use \"Log trade\" on a feed item or a stock page to link it to the signal behind it."
+                            else "Log the trades you actually make on Trading 212, with the price you got.",
+                            color = Nx.Muted, fontSize = 13.sp,
+                        )
                     }
                 }
                 rep.overall?.let { o -> item { HoloPanel(Modifier.fillMaxWidth()) { HudLabel("Overall"); StatsRow("All my trades", o); Text("P/L ${"%.2f".format(o.pnl)} (mixed currencies)", color = Nx.Muted, fontSize = 11.sp) } } }
@@ -383,7 +420,9 @@ private fun JournalTab(reload: Int, onTicker: (String) -> Unit, onEdit: (TradeDr
                 rep.note?.let { item { Text(it, color = Nx.Muted, fontSize = 11.sp) } }
             }
         }
-        NexusButton("Add trade", Modifier.align(Alignment.BottomEnd).padding(16.dp), icon = Icons.Filled.Add, filled = true) { onEdit(TradeDraft()) }
+        if (view != "skipped") NexusButton(if (view == "paper") "Paper trade" else "Add trade", Modifier.align(Alignment.BottomEnd).padding(16.dp), icon = Icons.Filled.Add, filled = true) {
+            onEdit(TradeDraft(kind = view))
+        }
     }
     confirmDelete?.let { t ->
         AlertDialog(
@@ -593,6 +632,9 @@ fun TradeDialog(start: TradeDraft, onDone: (saved: Boolean) -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Chip("Buy", d.side == "buy", Nx.Lime) { d = d.copy(side = "buy") }
                     Chip("Sell", d.side == "sell", Nx.Danger) { d = d.copy(side = "sell") }
+                    Spacer(Modifier.width(10.dp))
+                    Chip("Paper", d.kind == "paper", Nx.Magenta) { d = d.copy(kind = "paper") }
+                    Chip("Real", d.kind == "real", Nx.Cyan) { d = d.copy(kind = "real") }
                 }
                 OutlinedTextField(d.ticker, { d = d.copy(ticker = it.uppercase().trim()) }, label = { Text("Ticker (e.g. NVDA)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -633,7 +675,7 @@ fun TradeDialog(start: TradeDraft, onDone: (saved: Boolean) -> Unit) {
                     else -> null
                 }
                 if (err != null) return@TextButton
-                val t = TradeIn(d.ticker, d.side, qty!!, price!!, d.currency, fees!!, d.date.trim(), d.signal, d.eventId, d.note.ifBlank { null })
+                val t = TradeIn(d.ticker, d.side, qty!!, price!!, d.currency, fees!!, d.date.trim(), d.signal, d.eventId, d.note.ifBlank { null }, d.kind)
                 saving = true
                 scope.launch {
                     runCatching { if (d.id == null) m.addTrade(t) else m.editTrade(d.id!!, t) }
@@ -666,3 +708,74 @@ fun Sparkline(values: List<Float>, modifier: Modifier = Modifier) {
     }
 }
 
+
+// ---- skipped list ------------------------------------------------------------------------------------
+
+private fun androidx.compose.foundation.lazy.LazyListScope.skippedItems(
+    rep: com.eoinknd16.nexus.markets.SkipsReport, onTicker: (String) -> Unit, onDelete: (Long) -> Unit,
+) {
+    item {
+        HoloPanel(Modifier.fillMaxWidth()) {
+            HudLabel("Stocks you passed on")
+            Text(
+                if (rep.judged == 0) "Tap \"Would skip\" on a feed item or stock page. Nexus then checks whether passing was right, compared with the S&P 500."
+                else "${rep.good} of ${rep.judged} skips were right (the stock did worse than the S&P 500).",
+                color = Nx.Muted, fontSize = 13.sp,
+            )
+        }
+    }
+    items(rep.skips, key = { "skip" + it.id }) { k ->
+        Row(Modifier.fillMaxWidth().clickable { onTicker(k.ticker) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("${k.ticker} · skipped ${k.decidedOn}" + (k.score?.let { " · score $it" } ?: ""), color = Nx.Text, fontWeight = FontWeight.SemiBold)
+                Text(k.verdict, color = when {
+                    k.verdict.startsWith("Good") -> Nx.Lime
+                    k.verdict.startsWith("Missed") -> Nx.Danger
+                    else -> Nx.Muted
+                }, fontSize = 12.sp)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(pct(k.returnPct), color = pctColor(k.returnPct), fontWeight = FontWeight.Bold)
+                k.spyPct?.let { Text("S&P ${pct(it)}", color = Nx.Muted, fontSize = 11.sp) }
+            }
+            Spacer(Modifier.width(6.dp))
+            IconBtn(Icons.Filled.Delete) { onDelete(k.id) }
+        }
+    }
+}
+
+// ---- search ------------------------------------------------------------------------------------------
+
+@Composable
+private fun SearchDialog(onClose: () -> Unit, onPick: (String) -> Unit) {
+    val m = appContainer().markets
+    var q by remember { mutableStateOf("") }
+    var hits by remember { mutableStateOf<List<com.eoinknd16.nexus.markets.SearchHit>>(emptyList()) }
+    var err by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(q) {
+        if (q.isBlank()) { hits = emptyList(); return@LaunchedEffect }
+        kotlinx.coroutines.delay(300)
+        runCatching { m.search(q) }.onSuccess { hits = it; err = null }.onFailure { err = it.message }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Look up a stock") },
+        text = {
+            Column {
+                OutlinedTextField(q, { q = it }, label = { Text("Ticker or company name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                err?.let { Text(it, color = Nx.Danger, fontSize = 12.sp) }
+                Spacer(Modifier.height(6.dp))
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    hits.forEach { h ->
+                        Row(Modifier.fillMaxWidth().clickable { onPick(h.symbol) }.padding(vertical = 8.dp)) {
+                            Text(h.symbol, color = Nx.Text, fontWeight = FontWeight.Bold, modifier = Modifier.width(72.dp))
+                            Text(h.name.orEmpty(), color = Nx.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = q.isNotBlank(), onClick = { onPick(q.trim().uppercase()) }) { Text("Open ${q.trim().uppercase()}") } },
+        dismissButton = { TextButton(onClose) { Text("Cancel") } },
+    )
+}
