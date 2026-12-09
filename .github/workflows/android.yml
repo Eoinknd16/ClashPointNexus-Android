@@ -69,6 +69,8 @@ jobs:
 
       # Fire TV build, uploaded after the phone APK so older phone updaters
       # (which take the first .apk) keep getting the phone one.
+      # Fire TV releases now live in Eoinknd16/NexusTV (built from this source by that repo's
+      # workflow). This copy only stays so Fire TVs still on an older version can find their way over.
       - name: Attach Fire TV APK
         if: steps.ver.outputs.tag != ''
         env:
