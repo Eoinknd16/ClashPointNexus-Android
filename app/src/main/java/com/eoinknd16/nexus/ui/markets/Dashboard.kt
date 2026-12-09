@@ -152,6 +152,7 @@ private fun PicksStrip(reload: Int, onTicker: (String) -> Unit, onAll: () -> Uni
     val (r, err, busy) = loader("picks:$reload:$bump") { m.loadPicks(track = false) }
     val today = r?.today
     val n = today?.picks?.size ?: 0
+    LaunchedEffect(today?.picks?.map { it.ticker }) { today?.picks?.map { it.ticker }?.let { if (it.isNotEmpty()) m.prefetch(it) } }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionTitle(
             "Today's picks" + (today?.styleLabel?.let { " · $it" } ?: ""),
@@ -202,6 +203,7 @@ private fun WatchCard(reload: Int, onTicker: (String) -> Unit, onManage: () -> U
     val (w, err, busy) = loader("watch:$reload") { m.watchlist() }
     val (q, _, _) = loader("wq:$reload") { m.loadQuotes(emptyList(), holdings = false, watch = true) }
     val quotes = remember(q) { q.orEmpty().associateBy { it.symbol.uppercase() } }
+    LaunchedEffect(w?.items?.map { it.ticker }) { w?.items?.take(5)?.map { it.ticker }?.let { if (it.isNotEmpty()) m.prefetch(it) } }
     DeckPanel(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
         SectionTitle("Watchlist", null, "Manage", onManage)
         when {

@@ -18,6 +18,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -138,21 +141,30 @@ private fun MarketsContent() {
     var building by remember { mutableStateOf(false) }
 
     val uiScope = rememberCoroutineScope()
-    BackHandler(enabled = section != null) { section = null }
+    val drawer = androidx.compose.material3.rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
+    BackHandler(enabled = drawer.isOpen) { uiScope.launch { drawer.close() } }
+    BackHandler(enabled = section != null && !drawer.isOpen) { section = null }
 
+    androidx.compose.material3.ModalNavigationDrawer(
+        drawerState = drawer,
+        drawerContent = {
+            MarketsMenu(section, onPick = { sec -> section = sec; uiScope.launch { drawer.close() } },
+                onSearch = { showSearch = true; uiScope.launch { drawer.close() } },
+                onSettings = { showSettings = true; uiScope.launch { drawer.close() } })
+        },
+    ) {
     MarketsBackdrop {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             DeckHeader(
                 hud = if (section == null) "Command deck" else "Markets",
                 title = section?.label ?: "Markets",
-                onBack = section?.let { { section = null } },
+                onMenu = { uiScope.launch { drawer.open() } },
             ) {
                 if (prefs.ready) IconBtn(Icons.Filled.Search) { showSearch = true }
                 IconBtn(Icons.Filled.Refresh) {
                     // On the picks page, refresh means "recalculate the picks" (progress shows in the list).
                     if (section == Section.Picks) uiScope.launch { runCatching { m.rebuildPicks() }; reload++ } else reload++
                 }
-                IconBtn(Icons.Filled.Settings) { showSettings = true }
             }
             if (!prefs.ready) {
                 SetupPanel(prefs) { showSettings = true }
@@ -177,6 +189,7 @@ private fun MarketsContent() {
             }
         }
     }
+    }
     if (showSettings) SettingsDialog(prefs) { showSettings = false; reload++ }
     if (showSearch) SearchDialog(onClose = { showSearch = false }) { sym -> showSearch = false; openTicker = sym }
     // The home block can ask for a stock page to open.
@@ -189,17 +202,65 @@ private fun MarketsContent() {
 }
 
 @Composable
-private fun DeckHeader(hud: String, title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit) {
+private fun DeckHeader(hud: String, title: String, onMenu: () -> Unit, actions: @Composable RowScope.() -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        onBack?.let {
-            IconBtn(Icons.AutoMirrored.Filled.ArrowBack, it)
-            Spacer(Modifier.width(12.dp))
-        }
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Mk.Panel).border(1.dp, Mk.Cyan.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+                .clickable(onClick = onMenu).semantics { contentDescription = "Open menu" },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.Menu, null, tint = Mk.Cyan, modifier = Modifier.size(22.dp)) }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Hud(hud)
             Heading(title, size = 26.sp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), content = actions)
+    }
+}
+
+/** The full navigation: every Markets page, grouped, plus search and server settings. */
+@Composable
+private fun MarketsMenu(current: Section?, onPick: (Section?) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit) {
+    val groups = listOf(
+        "Trade" to listOf(Section.Picks, Section.Watch, Section.Groups, Section.Orders),
+        "Accounts" to listOf(Section.Paper, Section.Journal),
+        "Signals" to listOf(Section.Feed, Section.Hot),
+        "Learn" to listOf(Section.Scorecard, Section.Learn),
+        "Settings" to listOf(Section.Engine, Section.Risk),
+    )
+    androidx.compose.material3.ModalDrawerSheet(drawerContainerColor = Mk.Deep, drawerContentColor = Mk.Text, modifier = Modifier.width(300.dp)) {
+        Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().padding(vertical = 16.dp)) {
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                Hud("Nexus", color = Mk.Cyan)
+                Heading("Markets", size = 26.sp)
+            }
+            Spacer(Modifier.height(12.dp))
+            MenuItem("Dashboard", "Portfolio, picks, watchlist", current == null) { onPick(null) }
+            MenuItem("Search stocks", "Look up and score any ticker", false, onSearch)
+            groups.forEach { (title, items) ->
+                Hud(title, Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp), size = 10.sp)
+                items.forEach { sec -> MenuItem(sec.label, sec.hint, current == sec) { onPick(sec) } }
+            }
+            Hud("Server", Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp), size = 10.sp)
+            MenuItem("Server & notifications", "Address, token, alerts", false, onSettings)
+        }
+    }
+}
+
+@Composable
+private fun MenuItem(label: String, hint: String, on: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp).clip(RoundedCornerShape(12.dp))
+            .background(if (on) Mk.Cyan.copy(alpha = 0.12f) else Color.Transparent).clickable(onClick = onClick)
+            .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(3.dp).height(28.dp).background(if (on) Mk.Cyan else Color.Transparent))
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(label, color = if (on) Mk.Cyan else Mk.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(hint, color = Mk.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
