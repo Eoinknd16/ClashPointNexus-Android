@@ -28,6 +28,11 @@ import java.time.LocalDate
 /** Sections that open as their own screen from the dashboard. */
 internal enum class Section(val label: String, val hint: String) {
     Picks("All picks", "Today's list, settings and track record"),
+    Paper("Paper account", "Practice money: reset, cash, stats"),
+    Groups("Groups", "Baskets of stocks, like pies"),
+    Engine("Picks engine", "Nightly scan, timer, force a new list"),
+    Scorecard("Signal scorecard", "Which signals actually work"),
+    Risk("Risk rules", "Trade size, limits, market weather"),
     Watch("Watchlist", "Scores and alerts"),
     Orders("Orders", "Open and recent T212 orders"),
     Feed("Signals feed", "Politicians, insiders, funds"),
@@ -45,11 +50,12 @@ private fun cutoff(range: String): String? = when (range) {
 
 @Composable
 internal fun Dashboard(reload: Int, onTicker: (String) -> Unit, onSection: (Section) -> Unit) {
+    val openPaper = { onSection(Section.Paper) }
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        item { PortfolioHero(reload, onTicker) }
+        item { PortfolioHero(reload, onTicker, openPaper) }
         item { PicksStrip(reload, onTicker) { onSection(Section.Picks) } }
         item { WatchCard(reload, onTicker) { onSection(Section.Watch) } }
         item { SignalsCard(reload, onTicker) { onSection(Section.Feed) } }
@@ -59,7 +65,7 @@ internal fun Dashboard(reload: Int, onTicker: (String) -> Unit, onSection: (Sect
 }
 
 @Composable
-private fun PortfolioHero(reload: Int, onTicker: (String) -> Unit) {
+private fun PortfolioHero(reload: Int, onTicker: (String) -> Unit, onPaper: () -> Unit) {
     val m = appContainer().markets
     var kind by rememberSaveable { mutableStateOf("real") }
     var range by rememberSaveable { mutableStateOf("3M") }
@@ -76,6 +82,8 @@ private fun PortfolioHero(reload: Int, onTicker: (String) -> Unit) {
             p?.error != null -> Text(p.error, color = Mk.Amber, fontSize = 13.sp)
             p != null -> HeroBody(p, range) { range = it }
         }
+        if (kind == "paper") Text("Open paper account →", color = Mk.Cyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onPaper).padding(vertical = 10.dp))
     }
 }
 
@@ -261,7 +269,7 @@ private fun SignalsCard(reload: Int, onTicker: (String) -> Unit, onFeed: () -> U
 
 @Composable
 private fun SectionGrid(onSection: (Section) -> Unit) {
-    val items = listOf(Section.Orders, Section.Journal, Section.Hot, Section.Learn)
+    val items = listOf(Section.Paper, Section.Groups, Section.Orders, Section.Journal, Section.Engine, Section.Scorecard, Section.Risk, Section.Hot, Section.Learn)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -272,6 +280,7 @@ private fun SectionGrid(onSection: (Section) -> Unit) {
                         Text(s.hint, color = Mk.Text, fontSize = 13.sp, maxLines = 2)
                     }
                 }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }

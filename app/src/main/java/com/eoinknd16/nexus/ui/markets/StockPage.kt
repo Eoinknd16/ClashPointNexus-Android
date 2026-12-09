@@ -85,7 +85,7 @@ fun money(v: Double?, cur: String? = "USD"): String {
 
 fun price(v: Double?): String = when {
     v == null -> "–"
-    v >= 1000 -> "%,.0f".format(v)
+    v >= 1000 -> "%,.2f".format(v)
     v >= 1 -> "%.2f".format(v)
     else -> "%.4f".format(v)
 }
@@ -266,6 +266,8 @@ fun StockPage(symbol: String, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) 
     val (co, coErr, coBusy) = loader("co:$symbol") { m.company(symbol) }
     val todaysPicks by m.picks.collectAsStateWithLifecycle()
     var order by remember(symbol) { mutableStateOf<OrderStart?>(null) }
+    var fullChart by remember(symbol) { mutableStateOf(false) }
+    val (myTrades, _, _) = loader("mytrades:$symbol") { m.journal(null).trades.filter { it.ticker.equals(symbol, true) } }
     fun startOrder(side: String) {
         val now = info?.quote?.price ?: co?.quote?.price
         val plan = todaysPicks?.today?.picks?.firstOrNull { it.ticker.equals(symbol, true) }?.plan
@@ -273,6 +275,7 @@ fun StockPage(symbol: String, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) 
             symbol = symbol, side = side, price = now, currency = info?.quote?.currency ?: co?.quote?.currency,
             stop = plan?.stop ?: now?.let { Math.round(it * 0.92 * 100) / 100.0 }, target = plan?.target,
             thingsToKnow = co?.flags?.filter { it.level != "info" }?.map { it.text }.orEmpty(),
+            style = if (plan != null) todaysPicks?.today?.style else null,
         )
     }
     androidx.activity.compose.BackHandler(enabled = order == null) { onClose() }
@@ -332,6 +335,8 @@ fun StockPage(symbol: String, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) 
                             Text("Today ${pct(day)}", color = pctColor(day), fontSize = 13.sp)
                             Spacer(Modifier.height(4.dp))
                             PriceChart(pts, markers, t.quote?.currency)
+                            Text("Open full chart ⤢", color = Mk.Cyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { fullChart = true }.padding(vertical = 10.dp))
                             Spacer(Modifier.height(10.dp))
                             when {
                                 t.t212 == null -> Text("Add a T212 key on the server to see if it's on Trading 212.", color = Mk.Muted, fontSize = 12.sp)
@@ -365,6 +370,15 @@ fun StockPage(symbol: String, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) 
         }
     }
     order?.let { o -> OrderFlow(o) { order = null } }
+    if (fullChart) {
+        val plan = todaysPicks?.today?.picks?.firstOrNull { it.ticker.equals(symbol, true) }?.plan
+        FullChart(
+            symbol, info?.quote?.currency,
+            myTrades.orEmpty().map { ChartTrade(it.tradedOn, it.side == "buy", it.price, "${it.kind} ${it.side}") },
+            plan?.stop, plan?.target,
+            info?.events.orEmpty().mapNotNull { e -> (e.disclosedOn ?: e.tradedOn)?.let { it to (e.side in setOf("buy", "new", "add")) } },
+        ) { fullChart = false }
+    }
 }
 
 private fun LazyListScope.companySections(c: CompanyInfo, uri: UriHandler) {
@@ -553,7 +567,9 @@ private fun ReviewPanel(symbol: String, price: Double?, currency: String?, onClo
             Spacer(Modifier.height(10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NexusButton("Paper trade", accent = Mk.Magenta) {
-                    onClose(); onLog(TradeDraft(ticker = symbol, price = price?.toString().orEmpty(), currency = currency ?: "USD", kind = "paper", note = "Nexus review ${r.score}: ${r.verdict}"))
+                    val pl = m.picks.value?.today?.picks?.firstOrNull { it.ticker.equals(symbol, true) }?.plan
+                    onClose(); onLog(TradeDraft(ticker = symbol, price = price?.toString().orEmpty(), currency = currency ?: "USD", kind = "paper",
+                        note = "Nexus review ${r.score}: ${r.verdict}", stop = pl?.stop?.toString().orEmpty(), target = pl?.target?.toString().orEmpty()))
                 }
                 NexusButton(skipped ?: "Would skip", accent = Mk.Amber, enabled = skipped == null) {
                     skipped = "Saving…"

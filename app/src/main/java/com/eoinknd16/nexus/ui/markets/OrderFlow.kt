@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -62,6 +63,8 @@ data class OrderStart(
     val stop: Double?,
     val target: Double? = null,
     val thingsToKnow: List<String> = emptyList(),
+    /** Pick style when it came from a pick (high-risk bets get a smaller size). */
+    val style: String? = null,
 )
 
 private enum class Step { Ticket, Review, Sending, Done }
@@ -146,7 +149,7 @@ fun OrderFlow(start: OrderStart, onClose: () -> Unit) {
     }
 }
 
-private fun qty(q: Double): String = if (q % 1.0 == 0.0) q.toLong().toString() else "%.3f".format(q).trimEnd('0').trimEnd('.')
+internal fun qty(q: Double): String = if (q % 1.0 == 0.0) q.toLong().toString() else "%.6f".format(q).trimEnd('0').trimEnd('.')
 
 @Composable
 private fun TopBar(hud: String, title: String, right: String?, rightColor: Color = Mk.Text, back: Boolean = false, onBack: () -> Unit) {
@@ -181,6 +184,7 @@ private fun Ticket(
             statusErr?.let { Banner("Couldn't reach the server: $it", Mk.Danger) }
 
             Segmented(listOf("buy" to "Buy", "sell" to "Sell"), side, Modifier.fillMaxWidth()) { onSide(it) }
+            if (side == "buy") SizeHint(s, if (useStop) stop.replace(",", ".").toDoubleOrNull() else null) { v -> onUnit("value"); onAmount("%.2f".format(java.util.Locale.US, v)) }
 
             DeckPanel(Modifier.fillMaxWidth(), strong = true) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -344,6 +348,33 @@ private fun Done(r: OrderResult, onClose: () -> Unit) {
 }
 
 // ---- pieces ----
+
+/** Suggested size from the Risk rules (risk % per trade, stop distance, limits, market weather). */
+@Composable
+private fun SizeHint(s: OrderStart, stop: Double?, onUse: (Double) -> Unit) {
+    val m = appContainer().markets
+    val price = s.price ?: return
+    var sz by remember { mutableStateOf<com.eoinknd16.nexus.markets.SizeSuggestion?>(null) }
+    LaunchedEffect(stop) {
+        delay(300)
+        sz = runCatching { m.sizeFor(s.symbol, price, stop, "real", s.style) }.getOrNull()
+    }
+    val z = sz ?: return
+    if (z.error != null || z.value == null) return
+    DeckPanel(Modifier.fillMaxWidth(), accent = Mk.Amber, onClick = { onUse(z.value) }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Hud("Suggested size · tap to use", color = Mk.Amber)
+                Heading(cash(z.value, z.currency) + (z.shares?.let { " · ${qty(it)} sh" } ?: ""), size = 18.sp)
+            }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            z.riskAmount?.let { Tag("Risk ${cash(it, z.currency)} · ${"%.2f".format(z.riskPct ?: 0.0)}%", Mk.Lime) }
+            z.warnings.forEach { Tag(it, Mk.Amber) }
+        }
+        z.notes.lastOrNull()?.let { Text(it, color = Mk.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
+    }
+}
 
 @Composable
 private fun Line(k: String, v: String, color: Color = Mk.Text, last: Boolean = false) {
