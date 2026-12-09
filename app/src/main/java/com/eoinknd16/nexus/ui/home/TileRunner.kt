@@ -180,6 +180,8 @@ class TileRunner(
     }
 
     fun webSearch(query: String, engine: SearchEngine? = null, customUrl: String? = null) {
+        // A web address goes straight to the site instead of being searched for.
+        if (looksLikeUrl(query)) return openUrl(query.trim())
         val bar = LookState.look.allBlocks.filterIsInstance<HomeBlock.SearchBar>().firstOrNull()
         val e = engine ?: bar?.engine ?: SearchEngine.Google
         val template = if (e == SearchEngine.Custom) (customUrl ?: bar?.customUrl ?: SearchEngine.Google.url) else e.url
@@ -229,3 +231,33 @@ class TileRunner(
         }
     }
 }
+
+
+private val URL_SCHEME = Regex("^[a-z][a-z0-9+.-]*://\\S+$", RegexOption.IGNORE_CASE)
+private val URL_HOST = Regex(
+    "^(www\\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,24}(:\\d{1,5})?([/?#]\\S*)?$",
+    RegexOption.IGNORE_CASE,
+)
+private val URL_IP = Regex("^(\\d{1,3}\\.){3}\\d{1,3}(:\\d{1,5})?([/?#]\\S*)?$")
+
+/**
+ * True for things typed as web addresses ("https://x.com/a", "www.rte.ie", "github.com/user",
+ * "192.168.1.10:8080") and false for searches ("what is 3.5", "rte news", someone@mail.com).
+ */
+fun looksLikeUrl(text: String): Boolean {
+    val t = text.trim()
+    if (t.isEmpty() || t.any { it.isWhitespace() } || '@' in t.substringBefore('/')) return false
+    if (URL_SCHEME.matches(t) || URL_IP.matches(t)) return true
+    if (!URL_HOST.matches(t)) return false
+    if (t.startsWith("www.", ignoreCase = true)) return true
+    // Bare "name.something": only real domain endings, so "node.js" or "notes.txt" still get searched.
+    val host = t.substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':')
+    return host.substringAfterLast('.').lowercase() in COMMON_TLDS
+}
+
+private val COMMON_TLDS = setOf(
+    "com", "net", "org", "io", "ie", "uk", "co", "dev", "app", "ai", "gg", "tv", "me", "info", "biz", "xyz", "eu",
+    "de", "fr", "es", "it", "nl", "be", "pt", "pl", "se", "no", "dk", "fi", "ch", "at", "us", "ca", "au", "nz", "jp",
+    "in", "br", "mx", "gov", "edu", "site", "online", "store", "shop", "tech", "blog", "news", "games", "live", "link",
+    "page", "cloud", "fm", "ly", "to", "so", "sh", "cc", "ws", "gl", "is", "im", "nu", "one", "pro", "wiki", "social",
+)
