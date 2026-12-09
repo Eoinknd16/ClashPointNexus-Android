@@ -1018,7 +1018,9 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
     private suspend fun send(verb: String, path: String, body: String?): String = withContext(Dispatchers.IO) {
         val p = prefs.get()
         check(p.ready) { "Set your NexusMarkets server in Markets settings" }
-        val rb = body?.toRequestBody("application/json; charset=utf-8".toMediaType())
+        // POST/PUT always need a body (OkHttp refuses an empty one), so send {} when there's nothing to send.
+        val rb = (body ?: if (verb == "POST" || verb == "PUT" || verb == "PATCH") "{}" else null)
+            ?.toRequestBody("application/json; charset=utf-8".toMediaType())
         val req = Request.Builder().url(base(p) + path).apply {
             headers(p).forEach { (k, v) -> header(k, v) }
             method(verb, rb)
