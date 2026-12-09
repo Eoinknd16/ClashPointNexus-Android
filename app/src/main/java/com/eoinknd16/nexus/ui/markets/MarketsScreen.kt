@@ -409,7 +409,7 @@ internal fun PicksRebuildBar(start: com.eoinknd16.nexus.markets.PicksProgress?, 
                 CircularProgressIndicator(color = Mk.Cyan, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    if (p.total == 0) "Starting…" else "Scoring ${p.done} of ${p.total} stocks" + (p.style?.let { " · $it" } ?: ""),
+                    if (p.total == 0) "Starting…" else "Reviewing the shortlist: ${p.done} of ${p.total}" + (p.style?.let { " · $it" } ?: ""),
                     color = Mk.Text, fontSize = 13.sp, modifier = Modifier.weight(1f),
                 )
                 p.etaS?.let { Text(if (it < 60) "~${it}s left" else "~${(it + 30) / 60} min left", color = Mk.Muted, fontSize = 12.sp) }
@@ -419,7 +419,8 @@ internal fun PicksRebuildBar(start: com.eoinknd16.nexus.markets.PicksProgress?, 
                 progress = { frac }, color = Mk.Cyan, trackColor = Mk.Cyan.copy(alpha = 0.12f),
                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
             )
-            Text("All four styles are scored at once, so switching style afterwards is instant.", color = Mk.Muted, fontSize = 11.sp,
+            Text("These are the best stocks from the nightly full scan of every US stock on T212, reviewed in depth for all four styles " +
+                "(so switching style afterwards is instant). The full scan itself is in Picks engine.", color = Mk.Muted, fontSize = 11.sp,
                 modifier = Modifier.padding(top = 8.dp))
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
