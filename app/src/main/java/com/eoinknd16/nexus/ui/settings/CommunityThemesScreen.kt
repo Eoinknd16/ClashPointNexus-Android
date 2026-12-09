@@ -222,7 +222,7 @@ private fun ThemeCard(t: CommunityTheme, active: Boolean, onApply: () -> Unit) {
             if (t.preview != null) AsyncImage(t.preview, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(color(t.colors["accent"]), color(t.colors["accent2"])))))
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to color(t.colors["bg"]))))
-            AnimatedVisibility(active, enter = fadeIn(), modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+            if (active) Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                 Box(Modifier.size(26.dp).clip(CircleShape).background(Nx.Lime), contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.Check, "In use", tint = Color(0xFF06120A), modifier = Modifier.size(18.dp))
                 }
