@@ -38,6 +38,7 @@ val SCREEN_TARGETS = listOf(
     "familytvs" to "Family TVs (remote support)",
     "tvremote" to "Remote (any Nexus screen)",
     "pcfull" to "Full PC remote",
+    "themes" to "Community themes",
     "apps" to "App drawer",
     "settings" to "Settings",
     "customize" to "Customise",
@@ -74,6 +75,7 @@ fun screenRoute(key: String): String? = when (key) {
     "search" -> Routes.SEARCH
     "pc" -> Routes.TV_REMOTE
     "pcfull" -> Routes.PC
+    "themes" -> Routes.THEMES
     "apps" -> Routes.APPS
     "settings" -> Routes.SETTINGS
     "customize" -> Routes.CUSTOMIZE

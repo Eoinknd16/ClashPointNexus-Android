@@ -191,6 +191,7 @@ open class MainActivity : ComponentActivity() {
                         composable(Routes.SETUPS) { com.eoinknd16.nexus.ui.settings.SetupsScreen() }
                         composable(Routes.MARKETS) { com.eoinknd16.nexus.ui.markets.MarketsScreen() }
                         composable(Routes.FAMILY_TVS) { com.eoinknd16.nexus.ui.settings.FamilyTvsScreen() }
+                        composable(Routes.THEMES) { com.eoinknd16.nexus.ui.settings.CommunityThemesScreen() }
                         composable(Routes.TV_REMOTE) { com.eoinknd16.nexus.ui.settings.TvRemoteScreen() }
                     }
                     // Mini player for whatever you sent to a TV / PC, over every screen but the player and remotes.
