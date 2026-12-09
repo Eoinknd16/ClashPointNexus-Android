@@ -176,7 +176,8 @@ class Updater(private val context: Context) {
     }
 
     companion object {
-        const val REPO = "Eoinknd16/ClashPointNexus-Android"
+        /** Fire TV builds are released from the NexusTV repo; the phone app from this one. */
+        val REPO = if (BuildConfig.FLAVOR == "tv") "Eoinknd16/NexusTV" else "Eoinknd16/ClashPointNexus-Android"
 
         /** Dotted numeric compare: 0.2.10 > 0.2.9. Non-numeric parts count as 0. */
         fun isNewer(candidate: String, current: String): Boolean {
