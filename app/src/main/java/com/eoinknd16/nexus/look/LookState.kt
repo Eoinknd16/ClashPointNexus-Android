@@ -124,12 +124,24 @@ object BundledFonts {
  * without threading a parameter through every screen.
  */
 object LookState {
+    /** What's showing: the saved look, with the movies & TV theme laid over it while you're in that section. */
     var look by mutableStateOf(Look())
         private set
     var palette by mutableStateOf(ResolvedPalette(Palette()))
         private set
+    /** The saved look itself (what Customise edits). */
+    var base: Look = Look()
+        private set
+    /** True on the movies & TV screens (TV, details, search, player). */
+    var mediaScope = false
+        private set
 
-    fun apply(newLook: Look) {
+    fun apply(newLook: Look) { base = newLook; refresh() }
+
+    fun setMedia(on: Boolean) { if (on != mediaScope) { mediaScope = on; refresh() } }
+
+    private fun refresh() {
+        val newLook = if (mediaScope) base.with(base.mediaSkin) else base
         if (newLook.palette != look.palette || palette.dynamicStamp != WallpaperColours.stamp) palette = resolve(newLook.palette)
         look = newLook
     }
