@@ -68,6 +68,7 @@ import com.eoinknd16.nexus.markets.Trade
 import com.eoinknd16.nexus.markets.TradeIn
 import com.eoinknd16.nexus.ui.ScreenHeader
 import com.eoinknd16.nexus.ui.appContainer
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -132,6 +133,7 @@ private fun MarketsContent() {
     var draft by remember { mutableStateOf<TradeDraft?>(null) }
     var reload by remember { mutableIntStateOf(0) }
 
+    val uiScope = rememberCoroutineScope()
     BackHandler(enabled = section != null) { section = null }
 
     MarketsBackdrop {
@@ -142,7 +144,10 @@ private fun MarketsContent() {
                 onBack = section?.let { { section = null } },
             ) {
                 if (prefs.ready) IconBtn(Icons.Filled.Search) { showSearch = true }
-                IconBtn(Icons.Filled.Refresh) { reload++ }
+                IconBtn(Icons.Filled.Refresh) {
+                    // On the picks page, refresh means "recalculate the picks" (progress shows in the list).
+                    if (section == Section.Picks) uiScope.launch { runCatching { m.rebuildPicks() }; reload++ } else reload++
+                }
                 IconBtn(Icons.Filled.Settings) { showSettings = true }
             }
             if (!prefs.ready) {
@@ -281,18 +286,85 @@ internal fun Loading() = Box(Modifier.fillMaxWidth().padding(32.dp), contentAlig
 @Composable
 internal fun ErrorText(msg: String) = Text(msg, color = Mk.Danger, modifier = Modifier.padding(16.dp))
 
-/** Loads [load] whenever [key] changes; shows a spinner and errors. */
+/** Last result of each loader (per call site and key), so pages open instantly with what they showed last time. */
+private val loaderCache = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+/**
+ * Loads [load] whenever [key] changes; shows a spinner only when there's nothing to show yet.
+ * A page you've opened before appears at once from its last result, then refreshes in the background.
+ */
 @Composable
 internal fun <T> loader(key: Any, load: suspend () -> T): Triple<T?, String?, Boolean> {
-    var data by remember { mutableStateOf<T?>(null) }
+    val id = load.javaClass.name + "|" + key
+    @Suppress("UNCHECKED_CAST")
+    var data by remember { mutableStateOf(loaderCache[id] as T?) }
     var err by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(true) }
     LaunchedEffect(key) {
         busy = true
-        runCatching { load() }.onSuccess { data = it; err = null }.onFailure { err = it.message ?: it.describe() }
+        @Suppress("UNCHECKED_CAST")
+        (loaderCache[id] as T?)?.let { data = it }
+        runCatching { load() }
+            .onSuccess { data = it; err = null; if (it != null) loaderCache[id] = it }
+            .onFailure { err = it.message ?: it.describe() }
         busy = false
     }
     return Triple(data, err, busy)
+}
+
+/** Recalculate-picks button with a live progress bar. Calls [onDone] when a rebuild finishes. */
+@Composable
+internal fun PicksRebuildBar(start: com.eoinknd16.nexus.markets.PicksProgress?, onDone: () -> Unit) {
+    val m = appContainer().markets
+    val scope = rememberCoroutineScope()
+    var pr by remember(start) { mutableStateOf(start) }
+    var err by remember { mutableStateOf<String?>(null) }
+    val running = pr?.running == true
+    LaunchedEffect(running) {
+        if (!running) return@LaunchedEffect
+        while (true) {
+            delay(1500)
+            val now = runCatching { m.picksProgress() }.getOrNull() ?: continue
+            pr = now
+            if (!now.running) { onDone(); break }
+        }
+    }
+    DeckPanel(Modifier.fillMaxWidth(), padding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
+        if (running) {
+            val p = pr!!
+            val frac = if (p.total > 0) p.done.toFloat() / p.total else 0f
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(color = Mk.Cyan, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    if (p.total == 0) "Starting…" else "Scoring ${p.done} of ${p.total} stocks" + (p.style?.let { " · $it" } ?: ""),
+                    color = Mk.Text, fontSize = 13.sp, modifier = Modifier.weight(1f),
+                )
+                p.etaS?.let { Text(if (it < 60) "~${it}s left" else "~${(it + 30) / 60} min left", color = Mk.Muted, fontSize = 12.sp) }
+            }
+            Spacer(Modifier.height(10.dp))
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { frac }, color = Mk.Cyan, trackColor = Mk.Cyan.copy(alpha = 0.12f),
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+            )
+            Text("All four styles are scored at once, so switching style afterwards is instant.", color = Mk.Muted, fontSize = 11.sp,
+                modifier = Modifier.padding(top = 8.dp))
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Recalculate picks now", color = Mk.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    val last = pr?.finishedAt?.let { SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date((it * 1000).toLong())) }
+                    Text(listOfNotNull(last?.let { "Last run $it" }, pr?.tookS?.let { "took ${if (it < 90) "${it}s" else "${(it + 30) / 60} min"}" }).joinToString(" · ")
+                        .ifEmpty { "Re-scores every style with the latest prices" }, color = Mk.Muted, fontSize = 12.sp)
+                }
+                NexusButton("Run", icon = Icons.Filled.Refresh) {
+                    err = null
+                    scope.launch { runCatching { m.rebuildPicks() }.onSuccess { pr = it }.onFailure { err = it.message } }
+                }
+            }
+        }
+        err?.let { Text(it, color = Mk.Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+    }
 }
 
 @Composable
@@ -865,7 +937,7 @@ private fun SearchDialog(onClose: () -> Unit, onPick: (String) -> Unit) {
 // ---- daily picks ---------------------------------------------------------------------------------------
 
 @Composable
-private fun PickSettingsPanel(st: com.eoinknd16.nexus.markets.PicksSettings, scope: kotlinx.coroutines.CoroutineScope, m: com.eoinknd16.nexus.markets.Markets) {
+private fun PickSettingsPanel(st: com.eoinknd16.nexus.markets.PicksSettings, scope: kotlinx.coroutines.CoroutineScope, m: com.eoinknd16.nexus.markets.Markets, onChanged: () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     var style by remember(st.style) { mutableStateOf(st.style) }
     var count by remember(st.maxPicks) { mutableIntStateOf(st.maxPicks) }
@@ -873,7 +945,7 @@ private fun PickSettingsPanel(st: com.eoinknd16.nexus.markets.PicksSettings, sco
     var every by remember(st.interval) { mutableStateOf(st.interval) }
     var nextAt by remember(st.nextAt) { mutableStateOf(st.nextAt) }
     var msg by remember { mutableStateOf<String?>(null) }
-    val rebuilt = "Rebuilding the list… tap ↻ at the top in a minute or two."
+    val rebuilt: String? = null
     val styles = listOf(
         "spec" to "High-risk bets", "swing" to "Swing trades", "growth" to "Growth", "quality" to "Long-term holds",
     )
@@ -898,7 +970,7 @@ private fun PickSettingsPanel(st: com.eoinknd16.nexus.markets.PicksSettings, sco
                         .background(if (on) accent.copy(alpha = 0.1f) else Color.Transparent)
                         .border(1.dp, if (on) accent else Mk.Line, RoundedCornerShape(10.dp))
                         .clickable {
-                            if (!on) { style = k; msg = rebuilt; scope.launch { runCatching { m.setPicksStyle(k) }.onFailure { msg = it.message } } }
+                            if (!on) { style = k; msg = rebuilt; scope.launch { runCatching { m.setPicksStyle(k) }.onSuccess { onChanged() }.onFailure { msg = it.message } } }
                         }.padding(12.dp),
                 ) {
                     Text((st.styles[k] ?: l), color = if (on) accent else Mk.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
@@ -909,13 +981,13 @@ private fun PickSettingsPanel(st: com.eoinknd16.nexus.markets.PicksSettings, sco
             Hud("How many picks at most", size = 10.sp)
             Row(Modifier.padding(vertical = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(1, 3, 5, 8, 10).forEach { n ->
-                    Chip("$n", count == n) { if (count != n) { count = n; msg = rebuilt; scope.launch { runCatching { m.setPicksLimits(maxPicks = n) }.onFailure { msg = it.message } } } }
+                    Chip("$n", count == n) { if (count != n) { count = n; msg = rebuilt; scope.launch { runCatching { m.setPicksLimits(maxPicks = n) }.onSuccess { onChanged() }.onFailure { msg = it.message } } } }
                 }
             }
             Hud("Minimum score", size = 10.sp)
             Row(Modifier.padding(vertical = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(50, 55, 60, 65, 70, 75).forEach { n ->
-                    Chip("$n+", floor == n) { if (floor != n) { floor = n; msg = rebuilt; scope.launch { runCatching { m.setPicksLimits(minScore = n) }.onFailure { msg = it.message } } } }
+                    Chip("$n+", floor == n) { if (floor != n) { floor = n; msg = rebuilt; scope.launch { runCatching { m.setPicksLimits(minScore = n) }.onSuccess { onChanged() }.onFailure { msg = it.message } } } }
                 }
             }
             Text("Lower lets more through but weaker; higher means fewer, stronger picks (sometimes none).", color = Mk.Muted, fontSize = 11.sp)
@@ -938,14 +1010,16 @@ private fun PickSettingsPanel(st: com.eoinknd16.nexus.markets.PicksSettings, sco
 private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft) -> Unit) {
     val m = appContainer().markets
     val scope = rememberCoroutineScope()
-    val (p, err, busy) = loader(reload) { m.loadPicks() }
+    var bump by remember { mutableIntStateOf(0) }
+    val (p, err, busy) = loader("$reload:$bump") { m.loadPicks() }
     var showRejected by remember { mutableStateOf(false) }
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (busy && p == null) item { Loading() }
         err?.let { item { ErrorText(it) } }
         p?.let { resp ->
             val t = resp.today
-            item { PickSettingsPanel(resp.settings, scope, m) }
+            item { PickSettingsPanel(resp.settings, scope, m) { bump++ } }
+            item { PicksRebuildBar(resp.progress) { bump++ } }
             item {
                 Spacer(Modifier.height(8.dp))
                 Text(

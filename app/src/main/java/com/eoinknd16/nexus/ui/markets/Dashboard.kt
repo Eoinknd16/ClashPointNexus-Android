@@ -140,7 +140,8 @@ private fun SectionTitle(hud: String, title: String?, action: String?, onAction:
 @Composable
 private fun PicksStrip(reload: Int, onTicker: (String) -> Unit, onAll: () -> Unit) {
     val m = appContainer().markets
-    val (r, err, busy) = loader("picks:$reload") { m.loadPicks() }
+    var bump by remember { mutableIntStateOf(0) }
+    val (r, err, busy) = loader("picks:$reload:$bump") { m.loadPicks(track = false) }
     val today = r?.today
     val n = today?.picks?.size ?: 0
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -149,6 +150,7 @@ private fun PicksStrip(reload: Int, onTicker: (String) -> Unit, onAll: () -> Uni
             when { today == null -> null; n == 0 -> "Nothing cleared every check today"; n == 1 -> "1 cleared every check"; else -> "$n cleared every check" },
             "All picks", onAll,
         )
+        if (r?.progress?.running == true) PicksRebuildBar(r.progress) { bump++ }
         when {
             r == null && busy -> Loading()
             r == null && err != null -> Text(err, color = Mk.Danger, fontSize = 13.sp)
