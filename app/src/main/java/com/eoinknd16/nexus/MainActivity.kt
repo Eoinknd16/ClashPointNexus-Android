@@ -29,6 +29,7 @@ import com.eoinknd16.nexus.ui.Routes
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.getValue
+import androidx.navigation.compose.currentBackStackEntryAsState
 import com.eoinknd16.nexus.ui.apps.AppDrawerScreen
 import com.eoinknd16.nexus.ui.home.HomeScreen
 import com.eoinknd16.nexus.ui.pc.PcScreen
@@ -194,7 +195,7 @@ open class MainActivity : ComponentActivity() {
                     }
                     // Mini player for whatever you sent to a TV / PC, over every screen but the player and remotes.
                     if (!com.eoinknd16.nexus.ui.fx.TvMode.enabled) {
-                        val entry by androidx.navigation.compose.currentBackStackEntryAsState(nav)
+                        val entry by nav.currentBackStackEntryAsState()
                         val r = entry?.destination?.route
                         if (r != Routes.PLAYER && r != Routes.TV_REMOTE && r != Routes.PC) {
                             androidx.compose.foundation.layout.Box(
