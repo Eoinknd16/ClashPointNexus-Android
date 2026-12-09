@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.eoinknd16.nexus.media.CatalogType
 import com.eoinknd16.nexus.media.Episode
+import kotlinx.coroutines.launch
 import com.eoinknd16.nexus.media.StreamOption
 import com.eoinknd16.nexus.media.StreamSource
 import com.eoinknd16.nexus.media.WatchProgress
@@ -89,12 +90,20 @@ fun DetailScreen(type: CatalogType, id: String) {
     // "TV" sends to the living-room PC and/or Nexus on a paired Samsung / Fire TV.
     val pcPaired = pcLinked || pairedTvs.isNotEmpty()
     var castPick by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Pair<Episode?, StreamOption?>?>(null) }
-    val cast: (Episode?, StreamOption?) -> Unit = { ep, s ->
-        when {
-            pcLinked && pairedTvs.isEmpty() -> vm.sendToTv(ep, s)
-            !pcLinked && pairedTvs.size == 1 -> vm.sendToNexusTv(pairedTvs[0], ep, s)
-            else -> castPick = ep to s
+    val container = appContainer()
+    val castScope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.eoinknd16.nexus.support.Screens.init(ctx.applicationContext) }
+    fun castTo(screen: com.eoinknd16.nexus.support.Screen, ep: Episode?, s: StreamOption?) {
+        com.eoinknd16.nexus.support.Screens.usedLast(screen)
+        when (screen) {
+            is com.eoinknd16.nexus.support.Screen.Tv -> vm.sendToNexusTv(screen.tv, ep, s)
+            is com.eoinknd16.nexus.support.Screen.Pc -> castScope.launch { container.pc.switchTo(screen.cfg.key); vm.sendToTv(ep, s) }
         }
+    }
+    // "TV": one screen goes straight there; several open "Play on…" with the one in use first.
+    val cast: (Episode?, StreamOption?) -> Unit = { ep, s ->
+        val screens = com.eoinknd16.nexus.support.Screens.all(container)
+        if (screens.size == 1) castTo(screens[0], ep, s) else castPick = ep to s
     }
 
     val startPlayer: (com.eoinknd16.nexus.media.PlaybackRequest) -> Unit = { req ->
@@ -201,14 +210,22 @@ fun DetailScreen(type: CatalogType, id: String) {
     }
 
     castPick?.let { (ep, s) ->
+        val container2 = appContainer()
+        var ranked by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<Pair<com.eoinknd16.nexus.support.Screen, com.eoinknd16.nexus.support.ScreenState>>?>(null) }
+        androidx.compose.runtime.LaunchedEffect(Unit) { ranked = com.eoinknd16.nexus.support.Screens.ranked(container2) }
+        val list = ranked ?: com.eoinknd16.nexus.support.Screens.all(container2).map { it to null }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { castPick = null },
             title = { Text("Play on…") },
             text = {
                 Column {
-                    if (pcLinked) Text("Living-room PC", color = Nx.Text, modifier = Modifier.fillMaxWidth().nexusPress({ castPick = null; vm.sendToTv(ep, s) }).padding(14.dp))
-                    pairedTvs.forEach { tv ->
-                        Text(tv.name, color = Nx.Text, modifier = Modifier.fillMaxWidth().nexusPress({ castPick = null; vm.sendToNexusTv(tv, ep, s) }).padding(14.dp))
+                    if (ranked == null) Text("Checking which screen is in use…", color = Nx.Muted, style = MaterialTheme.typography.labelSmall)
+                    list.forEachIndexed { i, (scr, st) ->
+                        val sub = when { st == null -> scr.kind; st.playing -> "${scr.kind} · playing ${st.title}"; st.online -> "${scr.kind} · on"; else -> "${scr.kind} · off / Nexus closed" }
+                        Column(Modifier.fillMaxWidth().nexusPress({ castPick = null; castTo(scr, ep, s) }).padding(12.dp)) {
+                            Text(scr.name + if (i == 0 && st?.online == true) "  · in use" else "", color = if (st?.online == false) Nx.Muted else Nx.Text, style = MaterialTheme.typography.titleMedium)
+                            Text(sub, color = Nx.Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
                     }
                 }
             },

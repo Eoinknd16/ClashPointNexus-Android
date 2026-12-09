@@ -89,6 +89,14 @@ open class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        // A real remote press (not one sent from the phone): the phone uses this to tell which screen is in use.
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.deviceId != android.view.KeyCharacterMap.VIRTUAL_KEYBOARD) {
+            com.eoinknd16.nexus.support.Support.lastInputAt = System.currentTimeMillis()
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onResume() {
         super.onResume()
         // Wallpaper may have changed while we were away: re-read its colours.

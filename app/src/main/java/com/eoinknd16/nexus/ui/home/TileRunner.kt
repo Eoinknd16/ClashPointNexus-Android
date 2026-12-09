@@ -36,7 +36,7 @@ val SCREEN_TARGETS = listOf(
     "markets" to "Markets (trades & journal)",
     "setups" to "Saved setups",
     "familytvs" to "Family TVs (remote support)",
-    "tvremote" to "TV remote (Samsung / Fire TV)",
+    "tvremote" to "Remote (any Nexus screen)",
     "apps" to "App drawer",
     "settings" to "Settings",
     "customize" to "Customise",

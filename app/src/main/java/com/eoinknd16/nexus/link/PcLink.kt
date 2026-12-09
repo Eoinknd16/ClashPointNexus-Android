@@ -253,6 +253,19 @@ class PcLinkClient(private val store: JsonStore<PcLinkConfig>, val saved: JsonSt
         return status
     }
 
+    /** Status of a specific paired PC (not necessarily the active one), or null if it's off/unreachable. */
+    suspend fun statusOf(c: PcLinkConfig): PcStatus? = runCatching { fetchStatus(c) }.getOrNull()
+
+    /** Remote key to a specific PC. */
+    suspend fun navOn(c: PcLinkConfig, action: String) {
+        Http.postJson("${c.baseUrl}/api/nav", Http.json.encodeToString(NavRequest.serializer(), NavRequest(action)), auth(c), 4_000)
+    }
+
+    /** "Play this" on a specific PC. */
+    suspend fun castOn(c: PcLinkConfig, request: CastRequest) {
+        Http.postJson("${c.baseUrl}/api/cast", Http.json.encodeToString(CastRequest.serializer(), request), auth(c), 8_000)
+    }
+
     private suspend fun fetchStatus(c: PcLinkConfig): PcStatus = Http.json.decodeFromString(
         PcStatus.serializer(),
         Http.getText("${c.baseUrl}/api/status", auth(c), timeoutMs = 4_000),

@@ -134,12 +134,12 @@ fun SettingsScreen() {
                 }
 
                 if (BuildConfig.FLAVOR != "tv") Column {
-                    HudLabel("TV remote")
+                    HudLabel("Remote")
                     Spacer(Modifier.height(10.dp))
                     HoloPanel(Modifier.fillMaxWidth(), accent = Nx.Magenta) {
-                        Text("Control Nexus on your Samsung TV or Fire TV: play, pause, seek, subtitles, and send shows and movies to it.", style = MaterialTheme.typography.bodyMedium, color = Nx.Muted)
+                        Text("One remote for every Nexus screen (PC, Samsung TV, Fire TV). It opens on the one in use; switch with one tap. Send shows and movies to any of them.", style = MaterialTheme.typography.bodyMedium, color = Nx.Muted)
                         Spacer(Modifier.height(12.dp))
-                        NexusButton("Open TV remote", accent = Nx.Magenta, filled = true) { nav.navigate(Routes.TV_REMOTE) }
+                        NexusButton("Open remote", accent = Nx.Magenta, filled = true) { nav.navigate(Routes.TV_REMOTE) }
                     }
                 }
 

@@ -74,153 +74,192 @@ private fun clockOf(sec: Double): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
-/** Remote control for Nexus on a Samsung TV / Fire TV, through the support server. */
+/**
+ * One remote for every Nexus screen: paired PCs (over home Wi-Fi) and Samsung / Fire TVs (through the
+ * support server). It opens on whichever screen is in use (playing, or last touched), and you can
+ * switch with one tap; a screen you pick stays picked for 20 minutes.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TvRemoteScreen() {
     val context = LocalContext.current
-    LaunchedEffect(Unit) { PairedTvs.init(context.applicationContext) }
+    val c = com.eoinknd16.nexus.ui.appContainer()
+    LaunchedEffect(Unit) { PairedTvs.init(context.applicationContext); com.eoinknd16.nexus.support.Screens.init(context.applicationContext) }
     val tvs by PairedTvs.list.collectAsState()
-    val prefs = remember { context.getSharedPreferences("paired_tvs", android.content.Context.MODE_PRIVATE) }
-    var selectedId by remember { mutableStateOf(prefs.getString("sel", null)) }
-    val tv = tvs.firstOrNull { it.deviceId == selectedId } ?: tvs.firstOrNull()
+    val pcs by c.pcSaved.state.collectAsState()
+    val pcActive by c.pcStore.state.collectAsState()
+    var ranked by remember { mutableStateOf<List<Pair<com.eoinknd16.nexus.support.Screen, com.eoinknd16.nexus.support.ScreenState>>>(emptyList()) }
+    var selectedKey by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(true) }
     var note by remember { mutableStateOf<String?>(null) }
-    var state by remember { mutableStateOf<JsonObject?>(null) }
     val scope = rememberCoroutineScope()
     val nav = LocalNav.current
 
-    fun send(type: String, payload: Map<String, String> = emptyMap()) {
-        val t = tv ?: return
-        scope.launch { runCatching { PairedTvs.send(t, type, payload) }.onFailure { note = it.message ?: it.describe() } }
+    // Which screen is in use? Asked once when the remote opens (and when the list changes).
+    LaunchedEffect(tvs.size, pcs.pcs.size, pcActive.key) {
+        checking = true
+        ranked = com.eoinknd16.nexus.support.Screens.ranked(c)
+        if (selectedKey == null || ranked.none { it.first.key == selectedKey }) selectedKey = ranked.firstOrNull()?.first?.key
+        checking = false
     }
+    val screen = ranked.firstOrNull { it.first.key == selectedKey }?.first
+    var state by remember(screen?.key) { mutableStateOf(ranked.firstOrNull { it.first.key == selectedKey }?.second) }
 
-    // While this screen is open, ask the TV what it's doing every few seconds (it only reports when asked).
-    LaunchedEffect(tv?.deviceId) {
-        state = null
-        val t = tv ?: return@LaunchedEffect
+    // Keep what's on the selected screen fresh while the remote is open.
+    LaunchedEffect(screen?.key) {
+        val s = screen ?: return@LaunchedEffect
         var n = 0
         while (true) {
-            if (n++ % 2 == 0) runCatching { PairedTvs.send(t, "status") }
-            delay(1200)
-            runCatching { PairedTvs.state(t) }.onSuccess { state = it; note = null }.onFailure { note = "Can't reach the support server: ${it.describe()}" }
-            delay(1800)
+            delay(2500)
+            state = com.eoinknd16.nexus.support.Screens.probe(c, s, askTv = n++ % 2 == 0)
         }
+    }
+
+    fun tvSend(type: String, payload: Map<String, String> = emptyMap()) {
+        val t = (screen as? com.eoinknd16.nexus.support.Screen.Tv)?.tv ?: return
+        scope.launch { runCatching { PairedTvs.send(t, type, payload) }.onFailure { note = it.message ?: it.describe() } }
+    }
+    fun pcNav(action: String) {
+        val p = (screen as? com.eoinknd16.nexus.support.Screen.Pc)?.cfg ?: return
+        scope.launch { runCatching { c.pc.navOn(p, action) }.onFailure { note = "${p.displayName} didn't respond (${it.describe()})" } }
+    }
+    /** One key, whichever kind of screen it is. */
+    fun key(k: String) = when (screen) {
+        is com.eoinknd16.nexus.support.Screen.Pc -> pcNav(if (k == "ok") "confirm" else k)
+        is com.eoinknd16.nexus.support.Screen.Tv -> tvSend("key", mapOf("key" to k))
+        null -> {}
     }
 
     NexusBackdrop(intensity = 0.4f) {
         Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
-            ScreenHeader("TV remote", tv?.name ?: "Pair a TV")
+            ScreenHeader("Remote", screen?.let { "${it.name} · ${it.kind}" } ?: "Pair a screen")
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 note?.let { Text(it, color = Nx.Danger, style = MaterialTheme.typography.labelMedium) }
 
-                if (tvs.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    tvs.forEach { t ->
-                        NexusButton(t.name, filled = t.deviceId == tv?.deviceId, accent = Nx.Magenta) { selectedId = t.deviceId; prefs.edit().putString("sel", t.deviceId).apply() }
+                // Screen switcher: in-use first. Dot: green = Nexus open, magenta = playing.
+                if (ranked.size > 1 || checking) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (checking) Text("Checking which screen is in use…", color = Nx.Muted, style = MaterialTheme.typography.labelMedium)
+                    ranked.forEachIndexed { i, (s, st) ->
+                        val dot = when { st.playing -> "● "; st.online -> "○ "; else -> "" }
+                        NexusButton(dot + s.name + if (i == 0 && st.online) " · in use" else "", filled = s.key == selectedKey, accent = if (st.playing) Nx.Magenta else Nx.Cyan) {
+                            selectedKey = s.key; note = null
+                            com.eoinknd16.nexus.support.Screens.choose(s)
+                        }
                     }
                 }
 
-                if (tv == null) {
+                if (screen == null && !checking) {
+                    Text("No screens yet. Pair a Samsung or Fire TV below, or pair your PC under Settings › PC.", color = Nx.Muted)
                     PairPanel()
                     return@Column
                 }
+                if (screen == null) return@Column
 
                 val st = state
-                val online = (st?.get("online") as? JsonPrimitive)?.booleanOrNull == true
-                val playing = st?.get("playing") as? JsonObject
-                fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
-                fun JsonObject.d(k: String) = (this[k] as? JsonPrimitive)?.doubleOrNull ?: 0.0
-
                 Text(
-                    when { st == null -> "Connecting…"; !online -> "Nexus isn't open on ${tv.name}. Open it on the TV first."; else -> "Connected to ${tv.name}" },
-                    color = if (online) Nx.Lime else Nx.Muted, style = MaterialTheme.typography.labelMedium,
+                    when { st == null -> "Connecting…"; !st.online && screen is com.eoinknd16.nexus.support.Screen.Pc -> "${screen.name} is off or not on this Wi-Fi."
+                        !st.online -> "Nexus isn't open on ${screen.name}. Open it on the TV first."; else -> "Connected to ${screen.name}" },
+                    color = if (st?.online == true) Nx.Lime else Nx.Muted, style = MaterialTheme.typography.labelMedium,
                 )
+                if (screen is com.eoinknd16.nexus.support.Screen.Pc && st?.online == false) {
+                    NexusButton("Wake ${screen.name}", accent = Nx.Lime) { scope.launch { runCatching { c.pc.wake(screen.cfg) }; note = "Wake-up sent" } }
+                }
 
                 // Now playing
                 HoloPanel(Modifier.fillMaxWidth(), accent = Nx.Magenta) {
-                    if (playing == null) {
+                    if (st?.playing != true) {
                         Text("Nothing playing", style = MaterialTheme.typography.titleMedium, color = Nx.Text)
-                        Text("Find something in Nexus on your phone and press the TV button on it, or pick it below with the remote.", color = Nx.Muted, style = MaterialTheme.typography.bodySmall)
+                        Text("Find something in Nexus on your phone and press TV on it, or pick it with the remote below.", color = Nx.Muted, style = MaterialTheme.typography.bodySmall)
                     } else {
-                        val pos = playing.d("pos"); val dur = playing.d("dur")
-                        val paused = (playing["paused"] as? JsonPrimitive)?.booleanOrNull == true
+                        val pos = st.pos; val dur = st.dur; val paused = st.paused
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            playing.s("poster")?.takeIf { it.isNotBlank() }?.let {
+                            st.poster?.let {
                                 AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.size(56.dp, 84.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)))
                                 Spacer(Modifier.width(12.dp))
                             }
                             Column(Modifier.weight(1f)) {
-                                Text(playing.s("title") ?: "", style = MaterialTheme.typography.titleMedium, color = Nx.Text, maxLines = 2)
-                                Text((if (paused) "Paused · " else "Playing · ") + clockOf(pos) + " / " + clockOf(dur), color = Nx.Muted, style = MaterialTheme.typography.labelMedium)
-                                playing.s("error")?.let { Text(it, color = Nx.Danger, style = MaterialTheme.typography.labelSmall) }
+                                Text(st.title ?: "", style = MaterialTheme.typography.titleMedium, color = Nx.Text, maxLines = 2)
+                                Text((if (paused) "Paused · " else "Playing · ") + clockOf(pos) + if (dur > 0) " / " + clockOf(dur) else "", color = Nx.Muted, style = MaterialTheme.typography.labelMedium)
+                                st.error?.let { Text(it, color = Nx.Danger, style = MaterialTheme.typography.labelSmall) }
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
-                        var dragging by remember { mutableStateOf(false) }
-                        var dragPos by remember { mutableFloatStateOf(0f) }
-                        Slider(
-                            value = if (dragging) dragPos else if (dur > 0) (pos / dur).toFloat() else 0f,
-                            onValueChange = { dragging = true; dragPos = it },
-                            onValueChangeFinished = { dragging = false; if (dur > 0) send("seek", mapOf("to" to (dragPos * dur).toString())) },
-                            colors = SliderDefaults.colors(thumbColor = Nx.Magenta, activeTrackColor = Nx.Magenta),
-                        )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                            RoundKey("-30") { send("seek", mapOf("by" to "-30")) }
-                            RoundKey("-10") { send("seek", mapOf("by" to "-10")) }
-                            RoundKey(if (paused) "▶" else "⏸", big = true) { send("togglePause") }
-                            RoundKey("+10") { send("seek", mapOf("by" to "10")) }
-                            RoundKey("+30") { send("seek", mapOf("by" to "30")) }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        val subs = (playing["subs"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
-                        var subsOpen by remember { mutableStateOf(false) }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            NexusButton("Subtitles", enabled = subs.isNotEmpty()) { subsOpen = true }
-                            NexusButton("Stop", accent = Nx.Danger) { send("stop") }
-                        }
-                        if (subsOpen) AlertDialog(
-                            onDismissRequest = { subsOpen = false },
-                            title = { Text("Subtitles") },
-                            text = {
-                                Column(Modifier.verticalScroll(rememberScrollState())) {
-                                    (listOf("off") + subs).forEach { l ->
-                                        Text(if (l == "off") "Off" else l, color = Nx.Text, modifier = Modifier.fillMaxWidth().nexusPress({ subsOpen = false; send("subtitles", mapOf("lang" to l)) }).padding(12.dp))
+                        if (screen is com.eoinknd16.nexus.support.Screen.Tv) {
+                            Spacer(Modifier.height(8.dp))
+                            var dragging by remember { mutableStateOf(false) }
+                            var dragPos by remember { mutableFloatStateOf(0f) }
+                            Slider(
+                                value = if (dragging) dragPos else if (dur > 0) (pos / dur).toFloat() else 0f,
+                                onValueChange = { dragging = true; dragPos = it },
+                                onValueChangeFinished = { dragging = false; if (dur > 0) tvSend("seek", mapOf("to" to (dragPos * dur).toString())) },
+                                colors = SliderDefaults.colors(thumbColor = Nx.Magenta, activeTrackColor = Nx.Magenta),
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                                RoundKey("-30") { tvSend("seek", mapOf("by" to "-30")) }
+                                RoundKey("-10") { tvSend("seek", mapOf("by" to "-10")) }
+                                RoundKey(if (paused) "▶" else "⏸", big = true) { tvSend("togglePause") }
+                                RoundKey("+10") { tvSend("seek", mapOf("by" to "10")) }
+                                RoundKey("+30") { tvSend("seek", mapOf("by" to "30")) }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            var subsOpen by remember { mutableStateOf(false) }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                NexusButton("Subtitles", enabled = st.subs.isNotEmpty()) { subsOpen = true }
+                                NexusButton("Stop", accent = Nx.Danger) { tvSend("stop") }
+                            }
+                            if (subsOpen) AlertDialog(
+                                onDismissRequest = { subsOpen = false },
+                                title = { Text("Subtitles") },
+                                text = {
+                                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                                        (listOf("off") + st.subs).forEach { l ->
+                                            Text(if (l == "off") "Off" else l, color = Nx.Text, modifier = Modifier.fillMaxWidth().nexusPress({ subsOpen = false; tvSend("subtitles", mapOf("lang" to l)) }).padding(12.dp))
+                                        }
                                     }
-                                }
-                            },
-                            confirmButton = { TextButton({ subsOpen = false }) { Text("Close") } },
-                        )
+                                },
+                                confirmButton = { TextButton({ subsOpen = false }) { Text("Close") } },
+                            )
+                        }
                     }
                 }
 
-                // D-pad for moving around Nexus on the TV
+                // D-pad, same for every screen
                 HudLabel("Remote")
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Spacer(Modifier.size(68.dp)); RoundKey("▲") { send("key", mapOf("key" to "up")) }; Spacer(Modifier.size(68.dp)) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Spacer(Modifier.size(68.dp)); RoundKey("▲") { key("up") }; Spacer(Modifier.size(68.dp)) }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        RoundKey("◀") { send("key", mapOf("key" to "left")) }
-                        RoundKey("OK", big = true) { send("key", mapOf("key" to "ok")) }
-                        RoundKey("▶") { send("key", mapOf("key" to "right")) }
+                        RoundKey("◀") { key("left") }
+                        RoundKey("OK", big = true) { key("ok") }
+                        RoundKey("▶") { key("right") }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        RoundKey("↩") { send("key", mapOf("key" to "back")) }
-                        RoundKey("▼") { send("key", mapOf("key" to "down")) }
-                        RoundKey("⏯") { send("key", mapOf("key" to "playpause")) }
+                        RoundKey("↩") { key("back") }
+                        RoundKey("▼") { key("down") }
+                        if (screen is com.eoinknd16.nexus.support.Screen.Tv) RoundKey("⏯") { key("playpause") } else RoundKey("☰") { pcNav("menu") }
                     }
                 }
-                NexusButton("Find something to send to the TV", accent = Nx.Magenta) { nav.navigate(Routes.SEARCH) }
+                if (screen is com.eoinknd16.nexus.support.Screen.Pc) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NexusButton("Vol −") { pcNav("volumeDown") }
+                    NexusButton("Vol +") { pcNav("volumeUp") }
+                    NexusButton("Subtitles") { pcNav("toggleSubtitles") }
+                    NexusButton("Next episode") { pcNav("skipNext") }
+                    NexusButton("Full PC remote", accent = Nx.Magenta) {
+                        scope.launch { c.pc.switchTo(screen.cfg.key); nav.navigate(Routes.PC) }
+                    }
+                }
+                NexusButton("Find something to play on ${screen.name}", accent = Nx.Magenta) { nav.navigate(Routes.SEARCH) }
 
-                HudLabel("TVs")
-                var confirmUnpair by remember { mutableStateOf(false) }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NexusButton("Unpair ${tv.name}", accent = Nx.Danger) { confirmUnpair = true }
+                if (screen is com.eoinknd16.nexus.support.Screen.Tv) {
+                    HudLabel("This TV")
+                    var confirmUnpair by remember { mutableStateOf(false) }
+                    NexusButton("Unpair ${screen.name}", accent = Nx.Danger) { confirmUnpair = true }
+                    if (confirmUnpair) AlertDialog(
+                        onDismissRequest = { confirmUnpair = false },
+                        title = { Text("Unpair ${screen.name}?") },
+                        text = { Text("This phone won't be able to control it until you pair again.") },
+                        confirmButton = { TextButton({ confirmUnpair = false; scope.launch { PairedTvs.unpair(screen.tv) } }) { Text("Unpair") } },
+                        dismissButton = { TextButton({ confirmUnpair = false }) { Text("Cancel") } },
+                    )
                 }
-                if (confirmUnpair) AlertDialog(
-                    onDismissRequest = { confirmUnpair = false },
-                    title = { Text("Unpair ${tv.name}?") },
-                    text = { Text("This phone won't be able to control it until you pair again.") },
-                    confirmButton = { TextButton({ confirmUnpair = false; scope.launch { PairedTvs.unpair(tv) } }) { Text("Unpair") } },
-                    dismissButton = { TextButton({ confirmUnpair = false }) { Text("Cancel") } },
-                )
                 PairPanel()
                 Spacer(Modifier.height(40.dp))
             }
