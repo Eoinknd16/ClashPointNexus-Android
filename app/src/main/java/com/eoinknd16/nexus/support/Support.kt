@@ -35,12 +35,11 @@ import kotlinx.serialization.json.putJsonObject
 import java.util.UUID
 
 /**
- * Remote support for the family's Fire TVs. The app checks in with Eoin's support server
- * (every minute, every 2 seconds while he's "live" on this TV), reporting what's on screen,
- * what's playing, the Stremio account and addons, and any errors. He can queue fixes from his
- * phone or the web dashboard: show a message, re-sync, add/remove addons (on their Stremio
- * account too), clear cache, restart, check for an update, press remote keys, fetch logs.
- * Nothing here needs the family to do anything.
+ * Remote support for the family's Fire TVs. Private by default: while Nexus is open (only then),
+ * the TV asks Eoin's support server "anything for me?" every couple of minutes (every 2 seconds
+ * while he's "live" on it), sending nothing but its ID. It only sends data (what's on screen,
+ * what's playing, Stremio login, addons, problems, logs) when he asks for it, and runs the fixes
+ * he sends. Problems are kept on the TV until he asks. The family never has to do anything.
  */
 object Support {
     const val SERVER = "https://support.clashpointgames.com"
@@ -59,6 +58,7 @@ object Support {
     private val pendingErrors = ArrayList<JsonObject>()
     private val pendingResults = ArrayList<JsonObject>()
     @Volatile private var wantLogs = false
+    @Volatile private var wantStatus = false
     @Volatile private var wake = false
     private var activity: Activity? = null
 
@@ -71,17 +71,17 @@ object Support {
     fun report(kind: String, message: String, detail: String? = null) {
         log("ERROR [$kind] $message")
         synchronized(pendingErrors) {
-            if (pendingErrors.size < 50) pendingErrors += buildJsonObject {
+            if (pendingErrors.size >= 50) pendingErrors.removeAt(0)
+            pendingErrors += buildJsonObject {
                 put("kind", kind); put("message", message.take(500)); detail?.let { put("detail", it.take(4000)) }
             }
         }
-        wake = true
     }
 
     fun start(app: Application, c: AppContainer) {
         if (BuildConfig.FLAVOR != "tv") return
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityResumed(a: Activity) { activity = a; wake = true }
+            override fun onActivityResumed(a: Activity) { activity = a }
             override fun onActivityPaused(a: Activity) { if (activity === a) activity = null }
             override fun onActivityCreated(a: Activity, b: Bundle?) {}
             override fun onActivityStarted(a: Activity) {}
@@ -103,11 +103,13 @@ object Support {
             delay(3000)
             var pollMs = 60_000L
             while (true) {
+                // Only while Nexus is on screen: no contact at all when it's closed or in the background.
+                while (activity == null) delay(1000)
                 val next = runCatching { beat(app, c, prefs) }.getOrElse { e -> log("Support check-in failed: ${e.describe()}"); null }
                 if (next != null) pollMs = next
                 // Sleep, but wake early for errors or when the app comes to the front.
                 var waited = 0L
-                val limit = if (next == null) 60_000L else pollMs
+                val limit = if (next == null) 120_000L else pollMs
                 while (waited < limit && !wake) { delay(500); waited += 500 }
                 wake = false
             }
@@ -119,8 +121,7 @@ object Support {
         var token = prefs.getString("token", null)
         if (token == null) {
             val hello = buildJsonObject {
-                put("deviceId", id); put("platform", "Fire TV"); put("version", BuildConfig.VERSION_NAME)
-                put("model", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+                put("deviceId", id); put("platform", "Fire TV")
             }
             val raw = try {
                 Http.postJson("$SERVER/api/device/hello", hello.toString(), timeoutMs = 15_000)
@@ -132,26 +133,30 @@ object Support {
             prefs.edit().putString("token", token).apply()
         }
 
-        val errors = synchronized(pendingErrors) { pendingErrors.toList().also { pendingErrors.clear() } }
+        // Data goes out only when Eoin asked for it (a status/logs request, or a fix's result).
+        val sendStatus = wantStatus
+        wantStatus = false
+        val errors = if (sendStatus) synchronized(pendingErrors) { pendingErrors.toList().also { pendingErrors.clear() } } else emptyList()
         val results = synchronized(pendingResults) { pendingResults.toList().also { pendingResults.clear() } }
         val logs = if (wantLogs) { wantLogs = false; collectLogs() } else emptyList()
         val body = buildJsonObject {
-            put("status", status(app, c))
-            put("errors", JsonArray(errors))
-            put("results", JsonArray(results))
-            putJsonArray("logs") { logs.forEach { add(JsonPrimitive(it)) } }
+            if (sendStatus) put("status", status(app, c))
+            if (errors.isNotEmpty()) put("errors", JsonArray(errors))
+            if (results.isNotEmpty()) put("results", JsonArray(results))
+            if (logs.isNotEmpty()) putJsonArray("logs") { logs.forEach { add(JsonPrimitive(it)) } }
         }
         val raw = try {
             Http.postJson("$SERVER/api/device/beat", body.toString(), mapOf("Authorization" to "Bearer $token"), timeoutMs = 15_000)
         } catch (e: com.eoinknd16.nexus.core.HttpException) {
             // Put things back so they aren't lost; a 401 means the server forgot us: say hello again.
             synchronized(pendingErrors) { pendingErrors.addAll(0, errors) }
+            if (sendStatus) wantStatus = true
             synchronized(pendingResults) { pendingResults.addAll(0, results) }
             if (e.code == 401) prefs.edit().remove("token").apply()
             throw e
         }
         val root = Http.json.parseToJsonElement(raw).jsonObject
-        val poll = (root["pollMs"] as? JsonPrimitive)?.intOrNull?.toLong() ?: 60_000L
+        val poll = (root["pollMs"] as? JsonPrimitive)?.intOrNull?.toLong() ?: 120_000L
         val commands = (root["commands"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
         var after: (() -> Unit)? = null
         for (cmd in commands) {
@@ -162,6 +167,7 @@ object Support {
             log("Fix from Eoin: $type")
             val result = runCatching {
                 when (type) {
+                    "status" -> { wantStatus = true; "Status coming" }
                     "message" -> { message.value = p("text") ?: ""; "Shown" }
                     "resync" -> { val r = c.media.stremioSync(); "Synced: ${r.addons} addons, ${r.libraryItems} in library" }
                     "addAddon" -> addAddon(c, p("url") ?: error("no url"))
@@ -186,6 +192,8 @@ object Support {
             val msg = result.getOrElse { it.describe() }
             synchronized(pendingResults) { pendingResults += buildJsonObject { put("id", cid); put("ok", ok); put("message", msg) } }
             if (!ok) log("Fix $type failed: $msg")
+            // Send the result with a fresh status so Eoin sees what the fix did.
+            wantStatus = true
             wake = true
         }
         after?.let {
