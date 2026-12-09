@@ -58,6 +58,8 @@ import com.eoinknd16.nexus.look.BackdropStyle
 import com.eoinknd16.nexus.look.FontChoice
 import com.eoinknd16.nexus.look.Look
 import com.eoinknd16.nexus.look.LookState
+import com.eoinknd16.nexus.look.toSkin
+import com.eoinknd16.nexus.look.with
 import com.eoinknd16.nexus.ui.EmptyBlock
 import com.eoinknd16.nexus.ui.LoadingBlock
 import com.eoinknd16.nexus.ui.ScreenHeader
@@ -82,8 +84,10 @@ data class CommunityTheme(
     val colors: Map<String, String>, val backdrop: String, val font: String?, val hero: String?, val preview: String?,
     /** "media" (movies & shows section), "launcher" or "all". */
     val category: String = "all",
-    /** Movies & shows layout: posterSize, posterRadius, titles, ratings. */
+    /** Movies & TV layout: posterSize, posterRadius, titles, ratings. */
     val media: JsonObject? = null,
+    /** The full Android theme (colours, type, shapes, motion, layout), if the theme has one. */
+    val android: JsonObject? = null,
 )
 
 object CommunityThemes {
@@ -99,12 +103,41 @@ object CommunityThemes {
                 folder = s("folder") ?: return@mapNotNull null, name = s("name") ?: s("folder")!!, author = s("author"), description = s("description"),
                 colors = (o["colors"] as? JsonObject)?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull ?: "" } ?: emptyMap(),
                 backdrop = s("backdrop") ?: "stars", font = s("font"), hero = s("hero"), preview = s("preview"),
-                category = s("category") ?: "all", media = o["media"] as? JsonObject,
+                category = s("category") ?: "all", media = o["media"] as? JsonObject, android = o["android"] as? JsonObject,
             )
         }
     }
 
     /** Colours, backdrop and font from [t] onto the current look (layout and everything else stays). */
+    /** The theme as a full Android skin: its "android" part, laid over what its simple fields give. */
+    fun skinOf(base: Look, t: CommunityTheme): com.eoinknd16.nexus.look.Skin {
+        val simple = apply(base.copy(mediaSkin = null), t).toSkin(t.name)
+        val full = t.android?.let { runCatching { Http.json.decodeFromJsonElement(com.eoinknd16.nexus.look.Skin.serializer(), it) }.getOrNull() }
+            ?: return simple
+        val s = simple.tv; val f = full.tv
+        return com.eoinknd16.nexus.look.Skin(
+            name = t.name, palette = full.palette ?: simple.palette, fonts = full.fonts ?: simple.fonts, shape = full.shape ?: simple.shape,
+            backdrop = full.backdrop ?: simple.backdrop, motion = full.motion ?: simple.motion,
+            tv = if (s == null || f == null) (f ?: s) else com.eoinknd16.nexus.look.TvSkin(
+                f.layout ?: s.layout, f.cards ?: s.cards, f.rowTitle ?: s.rowTitle, f.posterWidthDp ?: s.posterWidthDp,
+                f.posterRadius ?: s.posterRadius, f.showTitles ?: s.showTitles, f.showRatings ?: s.showRatings, f.showYear ?: s.showYear,
+            ),
+        )
+    }
+
+    enum class Where(val label: String) { Everywhere("Everywhere"), Media("Movies & TV only"), Home("Home & the rest only") }
+
+    /** Puts [t] on the whole app, just the movies & TV section, or everything but it. */
+    fun install(l: Look, t: CommunityTheme, where: Where): Look {
+        val skin = skinOf(l, t)
+        return when (where) {
+            Where.Everywhere -> l.with(skin).copy(presetName = t.name, mediaSkin = null)
+            Where.Media -> l.copy(mediaSkin = skin)
+            // Keep movies & TV as it was: freeze the current look there first if it had none of its own.
+            Where.Home -> l.copy(mediaSkin = l.mediaSkin ?: l.toSkin(l.presetName)).with(skin).copy(presetName = t.name)
+        }
+    }
+
     fun apply(l: Look, t: CommunityTheme): Look {
         val c = t.colors
         val p = l.palette
@@ -152,7 +185,9 @@ object CommunityThemes {
                 put("--color-accent", rgb(p.accent)); put("--color-accent-2", rgb(p.accent2)); put("--color-muted", rgb(p.muted))
             }
         }
-        return kotlinx.serialization.json.Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), o)
+        // The full Android theme (type, shapes, motion, layout) rides along for phones and Fire TVs.
+        val full = JsonObject(o + ("android" to Http.json.encodeToJsonElement(com.eoinknd16.nexus.look.Skin.serializer(), l.toSkin(name))))
+        return kotlinx.serialization.json.Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), full)
     }
 
     /** GitHub's "new file" page with the theme filled in: one tap on Propose changes submits it. */
@@ -173,7 +208,9 @@ fun CommunityThemesScreen() {
     var share by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
     var filter by remember { mutableStateOf("media") }
-    val current = LookState.look.presetName
+    val current = LookState.look.let { LookState.base.presetName } // reading look re-runs this when themes change
+    val mediaName = LookState.base.mediaSkin?.name
+    var picking by remember { mutableStateOf<CommunityTheme?>(null) }
     LaunchedEffect(attempt) { runCatching { CommunityThemes.list() }.fold({ themes = it }, { error = it.describe() }) }
 
     NexusBackdrop(intensity = 0.4f) {
@@ -205,13 +242,39 @@ fun CommunityThemesScreen() {
                         }
                     }
                     items(list.filter { filter.isEmpty() || it.category == filter || it.category == "all" }, key = { it.folder }) { t ->
-                        ThemeCard(t, t.name == current) { c.editLook("Theme") { CommunityThemes.apply(it, t) } }
+                        ThemeCard(t, t.name == current || t.name == mediaName) { picking = t }
                     }
                 }
             }
         }
     }
 
+    picking?.let { t ->
+        AlertDialog(
+            onDismissRequest = { picking = null },
+            title = { Text("Use ${t.name}") },
+            text = {
+                Column {
+                    Text(
+                        if (com.eoinknd16.nexus.ui.fx.TvMode.enabled) "Apply it to the whole app?" else "Where should it go? You can have one theme on your home screen and a different one in movies & TV.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    val options = if (com.eoinknd16.nexus.ui.fx.TvMode.enabled) listOf(CommunityThemes.Where.Everywhere) else CommunityThemes.Where.entries
+                    options.forEach { w ->
+                        Text(w.label, color = Nx.Text, style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nx.Text.copy(alpha = 0.06f))
+                                .nexusPress({ picking = null; c.editLook("Theme") { CommunityThemes.install(it, t, w) } }).padding(14.dp))
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    val ms = LookState.base.mediaSkin
+                    if (ms != null) Text("Movies & TV now: ${ms.name}. Tap here to make it match everywhere.", color = Nx.Muted, style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.nexusPress({ picking = null; c.editLook("Theme") { it.copy(mediaSkin = null) } }).padding(vertical = 6.dp))
+                }
+            },
+            confirmButton = { TextButton({ picking = null }) { Text("Cancel") } },
+        )
+    }
     if (share) {
         var name by remember { mutableStateOf("") }
         var author by remember { mutableStateOf("") }

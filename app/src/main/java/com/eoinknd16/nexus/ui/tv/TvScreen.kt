@@ -270,6 +270,10 @@ fun TvScreen() {
                 if (addons.none { "stream" in it.resources }) {
                     item { NoAddonsBanner { nav.navigate(Routes.SETTINGS) } }
                 }
+                if (tv.layout == com.eoinknd16.nexus.look.TvLayout.Hero && !editing) {
+                    val featured = shown.firstOrNull()?.items.orEmpty().ifEmpty { picks }
+                    if (featured.isNotEmpty()) item(key = "hero") { HeroBanner(featured.take(6), open) }
+                }
                 if (tv.showContinue && continueItems.isNotEmpty()) {
                     item(key = "continue") {
                         PosterRow("Continue watching", continueItems, { item -> progress["${item.type}:${item.id}"]?.fraction }, onItem = open)

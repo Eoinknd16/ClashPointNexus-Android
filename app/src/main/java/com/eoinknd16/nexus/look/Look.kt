@@ -28,6 +28,8 @@ data class Look(
     val player: PlayerPrefs = PlayerPrefs(),
     val weather: WeatherPrefs = WeatherPrefs(),
     val spotify: SpotifyLook = SpotifyLook(),
+    /** A different full theme just for movies & TV (null = same as everywhere else). */
+    val mediaSkin: Skin? = null,
 )
 
 enum class SpArtStyle(val label: String) { Rounded("Rounded"), Square("Square"), Vinyl("Spinning vinyl") }
@@ -930,6 +932,9 @@ data class TvStyle(
     val autoPlayTopSource: Boolean = true,
     /** Poster corner radius in dp; -1 = follow the app's shape style. Set by media themes. */
     val posterRadius: Float = -1f,
+    val layout: TvLayout = TvLayout.Rows,
+    val cards: CardStyle = CardStyle.Poster,
+    val rowTitle: RowTitleStyle = RowTitleStyle.Hud,
 )
 
 @Serializable

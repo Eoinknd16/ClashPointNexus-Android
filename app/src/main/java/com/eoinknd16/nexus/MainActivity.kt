@@ -143,6 +143,11 @@ open class MainActivity : ComponentActivity() {
                 // Remote support (Fire TV): track the screen, open what Eoin sends.
                 LaunchedEffect(Unit) {
                     nav.addOnDestinationChangedListener { _, dest, args ->
+                        // Movies & TV screens can wear their own theme.
+                        val r = dest.route
+                        com.eoinknd16.nexus.look.LookState.setMedia(
+                            com.eoinknd16.nexus.ui.fx.TvMode.enabled || r == Routes.TV || r == Routes.DETAIL || r == Routes.SEARCH || r == Routes.PLAYER,
+                        )
                         com.eoinknd16.nexus.support.Support.screen = (dest.route ?: "?") + (args?.getString("id")?.let { " $it" } ?: "")
                     }
                     com.eoinknd16.nexus.support.Support.navigate.collect { nav.navigate(it) }
