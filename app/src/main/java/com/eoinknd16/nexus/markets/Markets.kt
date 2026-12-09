@@ -214,6 +214,7 @@ data class Review(
     /** Set when the stock is in the current picks list: its score at the time it was picked. */
     val pick: PickRef? = null,
     val tags: List<String> = emptyList(),
+    @kotlinx.serialization.SerialName("scored_at") val scoredAt: Double? = null,
 )
 
 @Serializable
@@ -1221,8 +1222,9 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
     suspend fun addSkip(s: SkipIn) { send("POST", "/api/journal/skips", Http.json.encodeToString(SkipIn.serializer(), s)) }
     suspend fun deleteSkip(id: Long) { send("DELETE", "/api/journal/skips/$id", null) }
 
-    suspend fun review(symbol: String): Review =
-        Http.json.decodeFromString(Review.serializer(), get("/api/review/" + URLEncoder.encode(symbol.uppercase(), "UTF-8"), 90_000))
+    /** Reuses the review from the latest picks run (instant); [fresh] re-scores with the latest prices and news. */
+    suspend fun review(symbol: String, fresh: Boolean = false): Review =
+        Http.json.decodeFromString(Review.serializer(), get("/api/review/" + URLEncoder.encode(symbol.uppercase(), "UTF-8") + (if (fresh) "?fresh=true" else ""), 90_000))
 
     suspend fun search(q: String): List<SearchHit> =
         Http.json.decodeFromString(SearchResults.serializer(), get("/api/search?q=" + URLEncoder.encode(q, "UTF-8"))).results
