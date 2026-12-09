@@ -1098,6 +1098,7 @@ private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft
             val t = resp.today
             item { PickSettingsPanel(resp.settings, scope, m) { bump++ } }
             item { PicksRebuildBar(resp.progress) { bump++ } }
+            item { FullScanCard(reload) }
             item {
                 Spacer(Modifier.height(8.dp))
                 Text(
