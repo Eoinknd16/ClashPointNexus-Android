@@ -448,8 +448,7 @@ fun rememberConfirmUser(): (title: String, subtitle: String, (Boolean, String?) 
                 b.build().authenticate(CancellationSignal(), ctx.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = cb(true, null)
                     override fun onAuthenticationError(code: Int, msg: CharSequence) {
-                        val cancelled = code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED || code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED ||
-                            code == BiometricPrompt.BIOMETRIC_ERROR_NEGATIVE_BUTTON
+                        val cancelled = code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED || code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED
                         cb(false, if (cancelled) null else msg.toString())
                     }
                 })
