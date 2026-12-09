@@ -375,3 +375,45 @@ private fun StepBtn(t: String, desc: String, onClick: () -> Unit) {
     Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Mk.Cyan.copy(alpha = 0.1f)).clickable(onClick = onClick)
         .semantics { contentDescription = desc }, contentAlignment = Alignment.Center) { Text(t, color = Mk.Cyan, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
 }
+
+
+/** Compact full-scan card for the picks page: last/next scan, live progress, and Force full scan. */
+@Composable
+internal fun FullScanCard(reload: Int) {
+    val m = appContainer().markets
+    val scope = rememberCoroutineScope()
+    val (st0, _, _) = loader("scan-card:$reload") { m.scan() }
+    var st by remember(st0) { mutableStateOf(st0) }
+    var confirm by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    val running = st?.progress?.running == true
+    LaunchedEffect(running) { while (running) { delay(4000); runCatching { m.scan() }.onSuccess { st = it } } }
+    val s = st ?: return
+    DeckPanel(Modifier.fillMaxWidth(), accent = Mk.Amber, padding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Full stock scan", color = Mk.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(
+                    if (running) "Running: ${"%,d".format(s.progress.done)} of ${"%,d".format(s.progress.total)} stocks" + (s.progress.etaS?.let { " · ~${dur(it)} left" } ?: "")
+                    else listOfNotNull(whenText(s.last.finishedAt)?.let { "Last $it" }, s.last.count?.let { "%,d stocks".format(it) },
+                        whenText(s.nextAt)?.let { "next $it" }).joinToString(" · ").ifEmpty { "Every US stock on T212, nightly" },
+                    color = Mk.Muted, fontSize = 12.sp,
+                )
+            }
+            NexusButton(if (running) "Running" else "Force", accent = Mk.Amber, enabled = !running) { confirm = true }
+        }
+        if (running) {
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(progress = { if (s.progress.total > 0) s.progress.done.toFloat() / s.progress.total else 0.02f },
+                color = Mk.Amber, trackColor = Mk.Amber.copy(alpha = 0.12f), modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)))
+        }
+        msg?.let { Text(it, color = Mk.Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+    }
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text("Rebuild the full stock list now?") },
+        text = { Text("Re-scans every US stock on Trading 212 with fresh numbers, then rebuilds every style's picks. It takes about ${dur(s.last.tookS) ?: "2 hours"}; today's picks stay until it finishes.") },
+        confirmButton = { TextButton(onClick = { confirm = false; scope.launch { runCatching { m.forceScan() }.onSuccess { st = it }.onFailure { msg = it.message } } }) { Text("Start full scan") } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+    )
+}

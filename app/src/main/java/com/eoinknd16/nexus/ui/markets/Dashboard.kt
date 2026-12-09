@@ -30,7 +30,7 @@ internal enum class Section(val label: String, val hint: String) {
     Picks("All picks", "Today's list, settings and track record"),
     Paper("Paper account", "Practice money: reset, cash, stats"),
     Groups("Groups", "Baskets of stocks, like pies"),
-    Engine("Picks engine", "Nightly scan, timer, force a new list"),
+    Engine("Picks engine", "Full stock scan: timer, force a rescan"),
     Scorecard("Signal scorecard", "Which signals actually work"),
     Risk("Risk rules", "Trade size, limits, market weather"),
     Watch("Watchlist", "Scores and alerts"),
