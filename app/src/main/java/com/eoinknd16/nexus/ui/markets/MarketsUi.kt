@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.eoinknd16.nexus.ui.theme.Nx
 
 /** Panel with two cut corners (top-left, bottom-right): the Markets "deck" look. */
 fun cutShape(cut: Dp = 12.dp): Shape = CutShape(cut)
@@ -47,7 +46,7 @@ class CutShape(private val cut: Dp) : Shape {
 @Composable
 fun DeckPanel(
     modifier: Modifier = Modifier,
-    accent: Color = Nx.Cyan,
+    accent: Color = Mk.Cyan,
     strong: Boolean = false,
     padding: PaddingValues = PaddingValues(16.dp),
     onClick: (() -> Unit)? = null,
@@ -57,7 +56,7 @@ fun DeckPanel(
     Column(
         modifier
             .clip(shape)
-            .background(Brush.linearGradient(listOf(Nx.PanelSolid, Nx.Deep)))
+            .background(Brush.linearGradient(listOf(Mk.PanelSolid, Mk.Deep)))
             .border(1.dp, accent.copy(alpha = if (strong) 0.45f else 0.2f), shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(padding),
@@ -67,13 +66,13 @@ fun DeckPanel(
 
 /** "// LABEL" in the label font. */
 @Composable
-fun Hud(text: String, modifier: Modifier = Modifier, color: Color = Nx.Muted, size: TextUnit = 11.sp) {
+fun Hud(text: String, modifier: Modifier = Modifier, color: Color = Mk.Muted, size: TextUnit = 11.sp) {
     Text("// ${text.uppercase()}", modifier = modifier, color = color, fontSize = size, letterSpacing = 1.8.sp,
         fontFamily = MaterialTheme.typography.labelSmall.fontFamily)
 }
 
 @Composable
-fun Heading(text: String, size: TextUnit = 20.sp, color: Color = Nx.Text, weight: FontWeight = FontWeight.Bold, modifier: Modifier = Modifier) {
+fun Heading(text: String, size: TextUnit = 20.sp, color: Color = Mk.Text, weight: FontWeight = FontWeight.Bold, modifier: Modifier = Modifier) {
     Text(text, modifier = modifier, color = color, fontSize = size, fontWeight = weight, fontFamily = MaterialTheme.typography.headlineSmall.fontFamily)
 }
 
@@ -108,11 +107,11 @@ fun RangeRow(options: List<String>, selected: String, onPick: (String) -> Unit) 
             val on = o == selected
             Box(
                 Modifier.weight(1f).heightIn(min = 34.dp).clip(RoundedCornerShape(8.dp))
-                    .background(if (on) Nx.Cyan.copy(alpha = 0.12f) else Color.Transparent)
-                    .border(1.dp, if (on) Nx.Cyan else Nx.Line, RoundedCornerShape(8.dp))
+                    .background(if (on) Mk.Cyan.copy(alpha = 0.12f) else Color.Transparent)
+                    .border(1.dp, if (on) Mk.Cyan else Mk.Line, RoundedCornerShape(8.dp))
                     .clickable { onPick(o) },
                 contentAlignment = Alignment.Center,
-            ) { Text(o, color = if (on) Nx.Cyan else Nx.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = MaterialTheme.typography.labelSmall.fontFamily) }
+            ) { Text(o, color = if (on) Mk.Cyan else Mk.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = MaterialTheme.typography.labelSmall.fontFamily) }
         }
     }
 }
@@ -138,14 +137,14 @@ fun AreaChart(values: List<Float>, color: Color, modifier: Modifier = Modifier) 
 /** Two-way pill toggle. */
 @Composable
 fun Segmented(options: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, onPick: (String) -> Unit) {
-    Row(modifier.clip(RoundedCornerShape(50)).background(Nx.Void.copy(alpha = 0.6f)).border(1.dp, Nx.Line, RoundedCornerShape(50)).padding(3.dp)) {
+    Row(modifier.clip(RoundedCornerShape(50)).background(Mk.Void.copy(alpha = 0.6f)).border(1.dp, Mk.Line, RoundedCornerShape(50)).padding(3.dp)) {
         options.forEach { (key, label) ->
             val on = key == selected
             Box(
-                Modifier.clip(RoundedCornerShape(50)).background(if (on) Nx.Cyan.copy(alpha = 0.16f) else Color.Transparent)
+                Modifier.clip(RoundedCornerShape(50)).background(if (on) Mk.Cyan.copy(alpha = 0.16f) else Color.Transparent)
                     .clickable { onPick(key) }.heightIn(min = 34.dp).padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(label, color = if (on) Nx.Cyan else Nx.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+            ) { Text(label, color = if (on) Mk.Cyan else Mk.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
         }
     }
 }

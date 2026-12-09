@@ -68,11 +68,6 @@ import com.eoinknd16.nexus.markets.Trade
 import com.eoinknd16.nexus.markets.TradeIn
 import com.eoinknd16.nexus.ui.ScreenHeader
 import com.eoinknd16.nexus.ui.appContainer
-import com.eoinknd16.nexus.ui.fx.HoloPanel
-import com.eoinknd16.nexus.ui.fx.HudLabel
-import com.eoinknd16.nexus.ui.fx.NexusBackdrop
-import com.eoinknd16.nexus.ui.fx.NexusButton
-import com.eoinknd16.nexus.ui.theme.Nx
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -119,11 +114,14 @@ data class TradeDraft(
 
 private fun Double.clean(): String = if (this % 1.0 == 0.0) toLong().toString() else toString()
 fun pct(v: Double?): String = if (v == null) "–" else (if (v >= 0) "+" else "") + "%.1f%%".format(v)
-fun pctColor(v: Double?): Color = when { v == null -> Nx.Muted; v > 0 -> Nx.Lime; v < 0 -> Nx.Danger; else -> Nx.Muted }
-fun scoreColor(s: Int): Color = when { s >= 75 -> Nx.Magenta; s >= 50 -> Nx.Cyan; else -> Nx.Muted }
+fun pctColor(v: Double?): Color = when { v == null -> Mk.Muted; v > 0 -> Mk.Lime; v < 0 -> Mk.Danger; else -> Mk.Muted }
+fun scoreColor(s: Int): Color = when { s >= 75 -> Mk.Magenta; s >= 50 -> Mk.Cyan; else -> Mk.Muted }
 
 @Composable
-fun MarketsScreen() {
+fun MarketsScreen() = MarketsTheme { Box(Modifier.fillMaxSize()) { MarketsContent() } }
+
+@Composable
+private fun MarketsContent() {
     val c = appContainer()
     val m = c.markets
     val prefs by m.prefs.state.collectAsStateWithLifecycle()
@@ -136,7 +134,7 @@ fun MarketsScreen() {
 
     BackHandler(enabled = section != null) { section = null }
 
-    NexusBackdrop(intensity = 0.6f) {
+    MarketsBackdrop {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             DeckHeader(
                 hud = if (section == null) "Command deck" else "Markets",
@@ -201,12 +199,12 @@ private fun OrdersTab(reload: Int, onTicker: (String) -> Unit) {
         if (o == null && busy) item { Loading() }
         err?.let { item { ErrorText(it) } }
         o?.let { list ->
-            if (!list.enabled) item { Banner("Trading from Nexus is off on the server (TRADING_ENABLED in .env).", Nx.Amber) }
-            if (list.env == "demo") item { Banner("Connected to your Trading 212 practice account.", Nx.Cyan) }
-            list.error?.let { item { Banner("Couldn't read open orders from T212: $it", Nx.Danger) } }
-            msg?.let { item { Banner(it, Nx.Amber) } }
+            if (!list.enabled) item { Banner("Trading from Nexus is off on the server (TRADING_ENABLED in .env).", Mk.Amber) }
+            if (list.env == "demo") item { Banner("Connected to your Trading 212 practice account.", Mk.Cyan) }
+            list.error?.let { item { Banner("Couldn't read open orders from T212: $it", Mk.Danger) } }
+            msg?.let { item { Banner(it, Mk.Amber) } }
             item { Hud("Waiting to fill · ${list.open.size}") }
-            if (list.open.isEmpty()) item { Text("No open orders.", color = Nx.Muted, fontSize = 13.sp) }
+            if (list.open.isEmpty()) item { Text("No open orders.", color = Mk.Muted, fontSize = 13.sp) }
             items(list.open, key = { "o${it.t212Id}" }) { oo ->
                 DeckPanel(Modifier.fillMaxWidth(), onClick = { onTicker(oo.ticker) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -214,10 +212,10 @@ private fun OrdersTab(reload: Int, onTicker: (String) -> Unit) {
                             Heading("${oo.side?.lowercase()?.replaceFirstChar { it.uppercase() } ?: ""} ${oo.ticker}", size = 17.sp)
                             Text(listOfNotNull(oo.type?.lowercase(), oo.quantity?.let { "%.3f".format(abs(it)).trimEnd('0').trimEnd('.') + " sh" },
                                 oo.limitPrice?.let { "limit ${price(it)}" }, oo.stopPrice?.let { "stop ${price(it)}" }).joinToString(" · "),
-                                color = Nx.Muted, fontSize = 12.sp)
+                                color = Mk.Muted, fontSize = 12.sp)
                         }
                         oo.t212Id?.let { id ->
-                            NexusButton("Cancel", accent = Nx.Danger) {
+                            NexusButton("Cancel", accent = Mk.Danger) {
                                 scope.launch { msg = runCatching { m.cancelOrder(id); "Cancel sent for ${oo.ticker}." }.getOrElse { it.message }; bump++ }
                             }
                         }
@@ -225,16 +223,16 @@ private fun OrdersTab(reload: Int, onTicker: (String) -> Unit) {
                 }
             }
             item { Spacer(Modifier.height(6.dp)); Hud("Placed from Nexus") }
-            if (list.recent.isEmpty()) item { Text("Orders you place from a stock page show up here.", color = Nx.Muted, fontSize = 13.sp) }
+            if (list.recent.isEmpty()) item { Text("Orders you place from a stock page show up here.", color = Mk.Muted, fontSize = 13.sp) }
             items(list.recent, key = { "r${it.id}" }) { r ->
                 Row(Modifier.fillMaxWidth().clickable { onTicker(r.ticker) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("${r.side.replaceFirstChar { it.uppercase() }} ${r.ticker} · ${r.type}", color = Nx.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text("${r.side.replaceFirstChar { it.uppercase() }} ${r.ticker} · ${r.type}", color = Mk.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                         Text(SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date((r.createdAt * 1000).toLong())) +
-                            (r.fillPrice?.let { " · filled at ${price(it)}" } ?: ""), color = Nx.Muted, fontSize = 12.sp)
-                        r.error?.let { Text(it, color = Nx.Danger, fontSize = 12.sp) }
+                            (r.fillPrice?.let { " · filled at ${price(it)}" } ?: ""), color = Mk.Muted, fontSize = 12.sp)
+                        r.error?.let { Text(it, color = Mk.Danger, fontSize = 12.sp) }
                     }
-                    Text(r.status.lowercase(), color = when (r.status) { "FILLED" -> Nx.Lime; "REJECTED", "CANCELLED" -> Nx.Danger; else -> Nx.Amber }, fontSize = 12.sp)
+                    Text(r.status.lowercase(), color = when (r.status) { "FILLED" -> Mk.Lime; "REJECTED", "CANCELLED" -> Mk.Danger; else -> Mk.Amber }, fontSize = 12.sp)
                 }
             }
         }
@@ -244,20 +242,22 @@ private fun OrdersTab(reload: Int, onTicker: (String) -> Unit) {
 // ---- small pieces ------------------------------------------------------------------------------
 
 @Composable
-fun Chip(label: String, selected: Boolean, color: Color = Nx.Cyan, onClick: () -> Unit) {
+fun Chip(label: String, selected: Boolean, color: Color = Mk.Cyan, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Box(
         Modifier.clip(shape).background(if (selected) color.copy(alpha = 0.22f) else Color.Transparent)
-            .border(1.dp, if (selected) color else Nx.Line, shape).clickable(onClick = onClick)
+            .border(1.dp, if (selected) color else Mk.Line, shape).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
-    ) { Text(label, color = if (selected) color else Nx.Muted, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) }
+    ) { Text(label, color = if (selected) color else Mk.Muted, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) }
 }
 
 @Composable
 internal fun IconBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Nx.Cyan.copy(alpha = 0.08f)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = Nx.Cyan)
-    }
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier.size(44.dp).clip(shape).background(Mk.Panel).border(1.dp, Mk.Cyan.copy(alpha = 0.2f), shape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = Mk.Cyan, modifier = Modifier.size(20.dp)) }
 }
 
 @Composable
@@ -269,17 +269,17 @@ fun ScorePill(score: Int) {
 }
 
 @Composable
-private fun Badge(text: String, color: Color = Nx.Muted) {
+private fun Badge(text: String, color: Color = Mk.Muted) {
     Text(text, color = color, fontSize = 11.sp, modifier = Modifier.border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
 }
 
 @Composable
 internal fun Loading() = Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-    CircularProgressIndicator(color = Nx.Cyan, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+    CircularProgressIndicator(color = Mk.Cyan, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
 }
 
 @Composable
-internal fun ErrorText(msg: String) = Text(msg, color = Nx.Danger, modifier = Modifier.padding(16.dp))
+internal fun ErrorText(msg: String) = Text(msg, color = Mk.Danger, modifier = Modifier.padding(16.dp))
 
 /** Loads [load] whenever [key] changes; shows a spinner and errors. */
 @Composable
@@ -305,32 +305,32 @@ fun EventCard(e: MarketEvent, onTicker: (String) -> Unit, onLog: (MarketEvent) -
             Spacer(Modifier.width(8.dp))
             Badge(SOURCE_LABELS[e.source] ?: e.source)
             Spacer(Modifier.width(6.dp))
-            e.t212?.let { Badge(if (it.available) "on T212" else "not on T212", if (it.available) Nx.Lime else Nx.Muted) }
+            e.t212?.let { Badge(if (it.available) "on T212" else "not on T212", if (it.available) Mk.Lime else Mk.Muted) }
             Spacer(Modifier.weight(1f))
             e.sinceDisclosed?.changePct?.let { Text(pct(it), color = pctColor(it), fontWeight = FontWeight.Bold, fontSize = 14.sp) }
         }
         Spacer(Modifier.height(6.dp))
-        Text(e.title, color = Nx.Text, fontSize = 15.sp, maxLines = if (open) 6 else 2, overflow = TextOverflow.Ellipsis)
+        Text(e.title, color = Mk.Text, fontSize = 15.sp, maxLines = if (open) 6 else 2, overflow = TextOverflow.Ellipsis)
         Text(
             listOfNotNull(e.tradedOn?.let { "traded $it" }, e.disclosedOn?.let { "disclosed $it" }).joinToString(" · "),
-            color = Nx.Muted, fontSize = 12.sp,
+            color = Mk.Muted, fontSize = 12.sp,
         )
         if (open) {
             Spacer(Modifier.height(6.dp))
-            e.reasons.forEach { Text("• $it", color = Nx.Text.copy(alpha = 0.85f), fontSize = 13.sp) }
+            e.reasons.forEach { Text("• $it", color = Mk.Text.copy(alpha = 0.85f), fontSize = 13.sp) }
             e.sinceDisclosed?.let { p ->
-                if (p.fromPrice != null && p.price != null) Text("${p.fromPrice} → ${p.price} ${p.currency.orEmpty()} since it was disclosed", color = Nx.Muted, fontSize = 12.sp)
+                if (p.fromPrice != null && p.price != null) Text("${p.fromPrice} → ${p.price} ${p.currency.orEmpty()} since it was disclosed", color = Mk.Muted, fontSize = 12.sp)
             }
-            e.d("credit")?.let { Text(it, color = Nx.Muted, fontSize = 11.sp) }
+            e.d("credit")?.let { Text(it, color = Mk.Muted, fontSize = 11.sp) }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 e.ticker?.let { t -> NexusButton(t) { onTicker(t) } }
-                if (e.ticker != null) NexusButton("Log trade", accent = Nx.Lime) { onLog(e) }
+                if (e.ticker != null) NexusButton("Log trade", accent = Mk.Lime) { onLog(e) }
                 if (e.ticker != null) {
                     val m = appContainer().markets
                     val scope = rememberCoroutineScope()
                     var skipped by remember(e.id) { mutableStateOf<String?>(null) }
-                    NexusButton(skipped ?: "Would skip", accent = Nx.Amber, enabled = skipped == null) {
+                    NexusButton(skipped ?: "Would skip", accent = Mk.Amber, enabled = skipped == null) {
                         skipped = "Saving…"
                         scope.launch {
                             skipped = runCatching {
@@ -340,7 +340,7 @@ fun EventCard(e: MarketEvent, onTicker: (String) -> Unit, onLog: (MarketEvent) -
                         }
                     }
                 }
-                e.url?.let { u -> NexusButton("Filing", accent = Nx.Muted) { runCatching { uri.openUri(u) } } }
+                e.url?.let { u -> NexusButton("Filing", accent = Mk.Muted) { runCatching { uri.openUri(u) } } }
             }
         }
     }
@@ -362,17 +362,17 @@ private fun FeedTab(reload: Int, onTicker: (String) -> Unit, onLog: (MarketEvent
             }
             Spacer(Modifier.height(6.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0 to "Any score", 50 to "50+", 70 to "70+", 85 to "85+").forEach { (v, l) -> Chip(l, minScore == v, Nx.Magenta) { minScore = v } }
+                listOf(0 to "Any score", 50 to "50+", 70 to "70+", 85 to "85+").forEach { (v, l) -> Chip(l, minScore == v, Mk.Magenta) { minScore = v } }
             }
             // Bargo's free licence asks for a visible credit near the top wherever its data is shown.
-            Text(feed?.credit ?: "Congress data: Bargo (bargo.ai/free-apis/congress)", color = Nx.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+            Text(feed?.credit ?: "Congress data: Bargo (bargo.ai/free-apis/congress)", color = Mk.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
         }
         if (busy && feed == null) item { Loading() }
         err?.let { item { ErrorText(it) } }
         feed?.let { f ->
-            if (f.items.isEmpty()) item { Text("Nothing yet. The server fills up over the first few hours.", color = Nx.Muted) }
+            if (f.items.isEmpty()) item { Text("Nothing yet. The server fills up over the first few hours.", color = Mk.Muted) }
             items(f.items, key = { it.id }) { e -> EventCard(e, onTicker, onLog) }
-            item { Text(DISCLAIMER, color = Nx.Muted, fontSize = 11.sp) }
+            item { Text(DISCLAIMER, color = Mk.Muted, fontSize = 11.sp) }
         }
     }
 }
@@ -387,12 +387,12 @@ private fun HotTab(reload: Int, onTicker: (String) -> Unit, onLog: (MarketEvent)
         s?.let { sum ->
             item { HudLabel("Bought by more than one group · 30 days") }
             item {
-                if (sum.hot.isEmpty()) Text("No overlaps yet.", color = Nx.Muted)
+                if (sum.hot.isEmpty()) Text("No overlaps yet.", color = Mk.Muted)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     sum.hot.forEach { h ->
-                        HoloPanel(Modifier.width(110.dp).clickable { onTicker(h.ticker) }, padding = 10.dp, accent = if (h.sources > 1) Nx.Magenta else Nx.Cyan) {
-                            Text(h.ticker, color = Nx.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                            Text("${h.sources} group${if (h.sources > 1) "s" else ""} · ${h.n} buys", color = Nx.Muted, fontSize = 11.sp)
+                        HoloPanel(Modifier.width(110.dp).clickable { onTicker(h.ticker) }, padding = 10.dp, accent = if (h.sources > 1) Mk.Magenta else Mk.Cyan) {
+                            Text(h.ticker, color = Mk.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text("${h.sources} group${if (h.sources > 1) "s" else ""} · ${h.n} buys", color = Mk.Muted, fontSize = 11.sp)
                         }
                     }
                 }
@@ -401,7 +401,7 @@ private fun HotTab(reload: Int, onTicker: (String) -> Unit, onLog: (MarketEvent)
             items(sum.top, key = { it.id }) { e -> EventCard(e, onTicker, onLog) }
             item {
                 val counts = sum.counts.entries.joinToString(" · ") { "${SOURCE_LABELS[it.key] ?: it.key}: ${it.value}" }
-                Text("This week: $counts", color = Nx.Muted, fontSize = 12.sp)
+                Text("This week: $counts", color = Mk.Muted, fontSize = 12.sp)
             }
         }
     }
@@ -411,8 +411,8 @@ private fun HotTab(reload: Int, onTicker: (String) -> Unit, onLog: (MarketEvent)
 private fun StatsRow(label: String, s: SignalStats) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(label, color = Nx.Text, fontWeight = FontWeight.SemiBold)
-            Text("${s.positions} positions · ${s.winRatePct.toInt()}% winners · ${s.avgDaysHeld.toInt()} days avg", color = Nx.Muted, fontSize = 12.sp)
+            Text(label, color = Mk.Text, fontWeight = FontWeight.SemiBold)
+            Text("${s.positions} positions · ${s.winRatePct.toInt()}% winners · ${s.avgDaysHeld.toInt()} days avg", color = Mk.Muted, fontSize = 12.sp)
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(pct(s.avgReturnPct), color = pctColor(s.avgReturnPct), fontWeight = FontWeight.Bold)
@@ -425,9 +425,9 @@ private fun StatsRow(label: String, s: SignalStats) {
 private fun PositionRow(p: Position, onTicker: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().clickable { onTicker(p.ticker) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("${p.ticker} · ${p.qty.clean()} @ ${p.entryPrice?.clean() ?: "?"}", color = Nx.Text, fontWeight = FontWeight.SemiBold)
+            Text("${p.ticker} · ${p.qty.clean()} @ ${p.entryPrice?.clean() ?: "?"}", color = Mk.Text, fontWeight = FontWeight.SemiBold)
             val tail = if (p.status == "open") "open ${p.days} days" else "sold ${p.closed} at ${p.exit?.clean()} after ${p.days} days"
-            Text("${SOURCE_LABELS[p.signal] ?: p.signal} · $tail", color = Nx.Muted, fontSize = 12.sp)
+            Text("${SOURCE_LABELS[p.signal] ?: p.signal} · $tail", color = Mk.Muted, fontSize = 12.sp)
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(pct(p.returnPct), color = pctColor(p.returnPct), fontWeight = FontWeight.Bold)
@@ -449,9 +449,9 @@ private fun JournalTab(reload: Int, onTicker: (String) -> Unit, onEdit: (TradeDr
         LazyColumn(contentPadding = PaddingValues(12.dp, 12.dp, 12.dp, 90.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Chip("Paper", view == "paper", Nx.Magenta) { view = "paper" }
+                    Chip("Paper", view == "paper", Mk.Magenta) { view = "paper" }
                     Chip("Real", view == "real") { view = "real" }
-                    Chip("Skipped", view == "skipped", Nx.Amber) { view = "skipped" }
+                    Chip("Skipped", view == "skipped", Mk.Amber) { view = "skipped" }
                 }
             }
             if (view == "skipped") {
@@ -465,16 +465,16 @@ private fun JournalTab(reload: Int, onTicker: (String) -> Unit, onEdit: (TradeDr
             r?.let { rep ->
                 if (rep.trades.isEmpty()) item {
                     HoloPanel(Modifier.fillMaxWidth()) {
-                        Text(if (view == "paper") "No paper trades yet" else "No real trades logged", color = Nx.Text, fontWeight = FontWeight.SemiBold)
+                        Text(if (view == "paper") "No paper trades yet" else "No real trades logged", color = Mk.Text, fontWeight = FontWeight.SemiBold)
                         Text(
                             if (view == "paper") "Paper trades are practice: log what you would buy, at today's price, and Nexus tracks it against the S&P 500 as if you had. Use \"Log trade\" on a feed item or a stock page to link it to the signal behind it."
                             else "Log the trades you actually make on Trading 212, with the price you got.",
-                            color = Nx.Muted, fontSize = 13.sp,
+                            color = Mk.Muted, fontSize = 13.sp,
                         )
                     }
                 }
-                rep.overall?.let { o -> item { HoloPanel(Modifier.fillMaxWidth()) { HudLabel("Overall"); StatsRow("All my trades", o); Text("P/L ${"%.2f".format(o.pnl)} (mixed currencies)", color = Nx.Muted, fontSize = 11.sp) } } }
-                rep.warnings.forEach { w -> item { Text(w, color = Nx.Amber, fontSize = 13.sp) } }
+                rep.overall?.let { o -> item { HoloPanel(Modifier.fillMaxWidth()) { HudLabel("Overall"); StatsRow("All my trades", o); Text("P/L ${"%.2f".format(o.pnl)} (mixed currencies)", color = Mk.Muted, fontSize = 11.sp) } } }
+                rep.warnings.forEach { w -> item { Text(w, color = Mk.Amber, fontSize = 13.sp) } }
                 if (rep.open.isNotEmpty()) item { HoloPanel(Modifier.fillMaxWidth()) { HudLabel("Open"); rep.open.forEach { PositionRow(it, onTicker) } } }
                 if (rep.closed.isNotEmpty()) item { HoloPanel(Modifier.fillMaxWidth()) { HudLabel("Closed"); rep.closed.reversed().forEach { PositionRow(it, onTicker) } } }
                 if (rep.trades.isNotEmpty()) item {
@@ -483,9 +483,9 @@ private fun JournalTab(reload: Int, onTicker: (String) -> Unit, onEdit: (TradeDr
                         rep.trades.reversed().forEach { t ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("${t.tradedOn} · ${t.side.uppercase()} ${t.qty.clean()} ${t.ticker} @ ${t.price.clean()} ${t.currency.orEmpty()}", color = Nx.Text, fontSize = 14.sp)
+                                    Text("${t.tradedOn} · ${t.side.uppercase()} ${t.qty.clean()} ${t.ticker} @ ${t.price.clean()} ${t.currency.orEmpty()}", color = Mk.Text, fontSize = 14.sp)
                                     val sub = listOfNotNull(SOURCE_LABELS[t.signal], t.note?.takeIf { it.isNotBlank() }).joinToString(" · ")
-                                    if (sub.isNotBlank()) Text(sub, color = Nx.Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    if (sub.isNotBlank()) Text(sub, color = Mk.Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                                 IconBtn(Icons.Filled.Edit) { onEdit(TradeDraft.from(t)) }
                                 Spacer(Modifier.width(6.dp))
@@ -494,7 +494,7 @@ private fun JournalTab(reload: Int, onTicker: (String) -> Unit, onEdit: (TradeDr
                         }
                     }
                 }
-                rep.note?.let { item { Text(it, color = Nx.Muted, fontSize = 11.sp) } }
+                rep.note?.let { item { Text(it, color = Mk.Muted, fontSize = 11.sp) } }
             }
         }
         if (view != "skipped") NexusButton(if (view == "paper") "Paper trade" else "Add trade", Modifier.align(Alignment.BottomEnd).padding(16.dp), icon = Icons.Filled.Add, filled = true) {
@@ -516,8 +516,8 @@ private fun JournalTab(reload: Int, onTicker: (String) -> Unit, onEdit: (TradeDr
 private fun BacktestRow(label: String, b: SourceBacktest) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(label, color = Nx.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${b.n} signals · beat the S&P ${b.beatSpyPct90?.toInt() ?: "–"}% of the time (90 days)", color = Nx.Muted, fontSize = 12.sp)
+            Text(label, color = Mk.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${b.n} signals · beat the S&P ${b.beatSpyPct90?.toInt() ?: "–"}% of the time (90 days)", color = Mk.Muted, fontSize = 12.sp)
         }
         Column(horizontalAlignment = Alignment.End) {
             Text("30d ${pct(b.avgExcess30)}", color = pctColor(b.avgExcess30), fontSize = 13.sp)
@@ -542,7 +542,7 @@ private fun LearnTab(reload: Int) {
             item {
                 HoloPanel(Modifier.fillMaxWidth()) {
                     HudLabel("What your trades say")
-                    rep.insights.forEach { Text("• $it", color = Nx.Text, fontSize = 14.sp, modifier = Modifier.padding(vertical = 3.dp)) }
+                    rep.insights.forEach { Text("• $it", color = Mk.Text, fontSize = 14.sp, modifier = Modifier.padding(vertical = 3.dp)) }
                 }
             }
             if (rep.bySignal.isNotEmpty()) item {
@@ -552,17 +552,17 @@ private fun LearnTab(reload: Int) {
                 }
             }
             item {
-                HoloPanel(Modifier.fillMaxWidth(), accent = Nx.Magenta) {
-                    HudLabel("Coach review", color = Nx.Magenta)
+                HoloPanel(Modifier.fillMaxWidth(), accent = Mk.Magenta) {
+                    HudLabel("Coach review", color = Mk.Magenta)
                     when {
-                        !ai.claudeReady -> Text("Add your Claude API key in Nexus Settings > Ask Nexus to get a written review of your trading.", color = Nx.Muted, fontSize = 13.sp)
+                        !ai.claudeReady -> Text("Add your Claude API key in Nexus Settings > Ask Nexus to get a written review of your trading.", color = Mk.Muted, fontSize = 13.sp)
                         reviewing -> Loading()
-                        review != null -> Text(review!!, color = Nx.Text, fontSize = 14.sp)
-                        else -> Text("Claude reads your journal stats and the signal results below and points out patterns: what's working, what to stop doing, what to track next.", color = Nx.Muted, fontSize = 13.sp)
+                        review != null -> Text(review!!, color = Mk.Text, fontSize = 14.sp)
+                        else -> Text("Claude reads your journal stats and the signal results below and points out patterns: what's working, what to stop doing, what to track next.", color = Mk.Muted, fontSize = 13.sp)
                     }
                     if (ai.claudeReady && !reviewing) {
                         Spacer(Modifier.height(8.dp))
-                        NexusButton(if (review == null) "Review my trading" else "Review again", accent = Nx.Magenta) {
+                        NexusButton(if (review == null) "Review my trading" else "Review again", accent = Mk.Magenta) {
                             reviewing = true
                             scope.launch {
                                 review = runCatching { coachReview(ai.apiKey, ai.model, rep, sig) }.getOrElse { "Couldn't get a review: ${it.message}" }
@@ -576,9 +576,9 @@ private fun LearnTab(reload: Int) {
                 HoloPanel(Modifier.fillMaxWidth()) {
                     HudLabel("How the signals themselves did")
                     if (sig == null || sig.pending || sig.bySource.isEmpty()) {
-                        Text("Worked out on the server twice a day once there's enough history. Check back tomorrow.", color = Nx.Muted, fontSize = 13.sp)
+                        Text("Worked out on the server twice a day once there's enough history. Check back tomorrow.", color = Mk.Muted, fontSize = 13.sp)
                     } else {
-                        Text("Move after disclosure, minus the S&P 500 over the same days.", color = Nx.Muted, fontSize = 12.sp)
+                        Text("Move after disclosure, minus the S&P 500 over the same days.", color = Mk.Muted, fontSize = 12.sp)
                         sig.bySource.forEach { (k, v) -> BacktestRow(SOURCE_LABELS[k] ?: k, v) }
                         Spacer(Modifier.height(6.dp)); HudLabel("By score")
                         listOf("70+", "40-69", "under 40").forEach { k -> sig.byScore[k]?.let { BacktestRow("Score $k", it) } }
@@ -586,11 +586,11 @@ private fun LearnTab(reload: Int) {
                             Spacer(Modifier.height(6.dp)); HudLabel("Best track records")
                             sig.topActors.forEach { BacktestRow(it.actor ?: "?", it) }
                         }
-                        sig.updated?.let { Text("Updated $it", color = Nx.Muted, fontSize = 11.sp) }
+                        sig.updated?.let { Text("Updated $it", color = Mk.Muted, fontSize = 11.sp) }
                     }
                 }
             }
-            item { Text(DISCLAIMER + " Past results don't predict future ones.", color = Nx.Muted, fontSize = 11.sp) }
+            item { Text(DISCLAIMER + " Past results don't predict future ones.", color = Mk.Muted, fontSize = 11.sp) }
         }
     }
 }
@@ -629,14 +629,14 @@ private suspend fun coachReview(apiKey: String, model: String, rep: JournalRepor
 private fun SetupPanel(prefs: MarketsPrefs, onSetup: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
         HoloPanel(Modifier.fillMaxWidth()) {
-            Text("Connect your NexusMarkets server", color = Nx.Text, style = MaterialTheme.typography.titleMedium)
+            Text("Connect your NexusMarkets server", color = Mk.Text, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
-            Text("Markets reads from the small server you run on your Oracle VPS. Enter its address (e.g. http://130.162.188.190:8787) and the API_TOKEN from its .env file.", color = Nx.Muted, fontSize = 13.sp)
+            Text("Markets reads from the small server you run on your Oracle VPS. Enter its address (e.g. http://130.162.188.190:8787) and the API_TOKEN from its .env file.", color = Mk.Muted, fontSize = 13.sp)
             Spacer(Modifier.height(12.dp))
             NexusButton("Set up", filled = true) { onSetup() }
         }
         Spacer(Modifier.height(10.dp))
-        Text(DISCLAIMER, color = Nx.Muted, fontSize = 11.sp)
+        Text(DISCLAIMER, color = Mk.Muted, fontSize = 11.sp)
     }
 }
 
@@ -666,9 +666,9 @@ private fun SettingsDialog(prefs: MarketsPrefs, onClose: () -> Unit) {
                 OutlinedTextField(token, { token = it }, label = { Text("API token") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(ip, { ip = it.trim() }, label = { Text("Server IP (optional)") }, placeholder = { Text("130.162.188.190") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("Fill this in if your phone keeps landing on the wrong server (\"chain validation failed\"). Nexus then goes straight to this IP; the HTTPS certificate is still checked.", color = Nx.Muted, fontSize = 11.sp)
+                Text("Fill this in if your phone keeps landing on the wrong server (\"chain validation failed\"). Nexus then goes straight to this IP; the HTTPS certificate is still checked.", color = Mk.Muted, fontSize = 11.sp)
                 Spacer(Modifier.height(12.dp))
-                Text("Notify me about new signals scoring", color = Nx.Muted, fontSize = 13.sp)
+                Text("Notify me about new signals scoring", color = Mk.Muted, fontSize = 13.sp)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0 to "Off", 60 to "60+", 70 to "70+", 80 to "80+", 90 to "90+").forEach { (v, l) ->
                         Chip(l, notify == v) {
@@ -678,16 +678,16 @@ private fun SettingsDialog(prefs: MarketsPrefs, onClose: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("Check every", color = Nx.Muted, fontSize = 13.sp)
+                Text("Check every", color = Mk.Muted, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(15, 30, 60, 120).forEach { v -> Chip("${v}m", every == v) { every = v } }
                 }
                 Spacer(Modifier.height(12.dp))
-                NexusButton("Test connection", accent = Nx.Muted) {
+                NexusButton("Test connection", accent = Mk.Muted) {
                     test = "Testing…"
                     save { scope.launch { test = runCatching { m.health(); "Connected ✓" }.getOrElse { "Failed: ${it.message ?: it.describe()}" } } }
                 }
-                test?.let { Text(it, color = if (it.startsWith("Connected")) Nx.Lime else Nx.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+                test?.let { Text(it, color = if (it.startsWith("Connected")) Mk.Lime else Mk.Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
             }
         },
         confirmButton = { TextButton({ save { onClose() } }) { Text("Save") } },
@@ -711,18 +711,18 @@ fun TradeDialog(start: TradeDraft, onDone: (saved: Boolean) -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Chip("Buy", d.side == "buy", Nx.Lime) { d = d.copy(side = "buy") }
-                    Chip("Sell", d.side == "sell", Nx.Danger) { d = d.copy(side = "sell") }
+                    Chip("Buy", d.side == "buy", Mk.Lime) { d = d.copy(side = "buy") }
+                    Chip("Sell", d.side == "sell", Mk.Danger) { d = d.copy(side = "sell") }
                     Spacer(Modifier.width(10.dp))
-                    Chip("Paper", d.kind == "paper", Nx.Magenta) { d = d.copy(kind = "paper") }
-                    Chip("Real", d.kind == "real", Nx.Cyan) { d = d.copy(kind = "real") }
+                    Chip("Paper", d.kind == "paper", Mk.Magenta) { d = d.copy(kind = "paper") }
+                    Chip("Real", d.kind == "real", Mk.Cyan) { d = d.copy(kind = "real") }
                 }
                 OutlinedTextField(d.ticker, { d = d.copy(ticker = it.uppercase().trim()) }, label = { Text("Ticker (e.g. NVDA)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(d.qty, { d = d.copy(qty = it) }, label = { Text("Shares") }, singleLine = true, keyboardOptions = num, modifier = Modifier.weight(1f))
                     OutlinedTextField(d.price, { d = d.copy(price = it) }, label = { Text("Price each") }, singleLine = true, keyboardOptions = num, modifier = Modifier.weight(1f))
                 }
-                Text("Price in the stock's own currency (what T212 shows on the order).", color = Nx.Muted, fontSize = 11.sp)
+                Text("Price in the stock's own currency (what T212 shows on the order).", color = Mk.Muted, fontSize = 11.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 4.dp)) {
                     listOf("USD", "EUR", "GBP").forEach { cur -> Chip(cur, d.currency == cur) { d = d.copy(currency = cur) } }
                 }
@@ -731,15 +731,15 @@ fun TradeDialog(start: TradeDraft, onDone: (saved: Boolean) -> Unit) {
                     OutlinedTextField(d.fees, { d = d.copy(fees = it) }, label = { Text("Fees") }, singleLine = true, keyboardOptions = num, modifier = Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(6.dp))
-                Text("What made you take it?", color = Nx.Muted, fontSize = 13.sp)
+                Text("What made you take it?", color = Mk.Muted, fontSize = 13.sp)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("congress", "insider", "fund", "trump", "news", "own", "other").forEach { s ->
-                        Chip(SOURCE_LABELS[s]!!, d.signal == s, Nx.Magenta) { d = d.copy(signal = s, eventId = if (s == start.signal) start.eventId else null) }
+                        Chip(SOURCE_LABELS[s]!!, d.signal == s, Mk.Magenta) { d = d.copy(signal = s, eventId = if (s == start.signal) start.eventId else null) }
                     }
                 }
-                if (d.eventId != null) Text("Linked to the feed item you logged it from.", color = Nx.Muted, fontSize = 11.sp)
+                if (d.eventId != null) Text("Linked to the feed item you logged it from.", color = Mk.Muted, fontSize = 11.sp)
                 OutlinedTextField(d.note, { d = d.copy(note = it) }, label = { Text("Why / plan (optional)") }, modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp))
-                err?.let { Text(it, color = Nx.Danger, fontSize = 13.sp) }
+                err?.let { Text(it, color = Mk.Danger, fontSize = 13.sp) }
             }
         },
         confirmButton = {
@@ -775,7 +775,7 @@ fun TradeDialog(start: TradeDraft, onDone: (saved: Boolean) -> Unit) {
 fun Sparkline(values: List<Float>, modifier: Modifier = Modifier) {
     if (values.size < 2) return
     val up = values.last() >= values.first()
-    val col = if (up) Nx.Lime else Nx.Danger
+    val col = if (up) Mk.Lime else Mk.Danger
     Canvas(modifier) {
         val min = values.min(); val max = values.max(); val span = (max - min).takeIf { it > 0 } ?: 1f
         val path = Path()
@@ -801,23 +801,23 @@ private fun androidx.compose.foundation.lazy.LazyListScope.skippedItems(
             Text(
                 if (rep.judged == 0) "Tap \"Would skip\" on a feed item or stock page. Nexus then checks whether passing was right, compared with the S&P 500."
                 else "${rep.good} of ${rep.judged} skips were right (the stock did worse than the S&P 500).",
-                color = Nx.Muted, fontSize = 13.sp,
+                color = Mk.Muted, fontSize = 13.sp,
             )
         }
     }
     items(rep.skips, key = { "skip" + it.id }) { k ->
         Row(Modifier.fillMaxWidth().clickable { onTicker(k.ticker) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("${k.ticker} · skipped ${k.decidedOn}" + (k.score?.let { " · score $it" } ?: ""), color = Nx.Text, fontWeight = FontWeight.SemiBold)
+                Text("${k.ticker} · skipped ${k.decidedOn}" + (k.score?.let { " · score $it" } ?: ""), color = Mk.Text, fontWeight = FontWeight.SemiBold)
                 Text(k.verdict, color = when {
-                    k.verdict.startsWith("Good") -> Nx.Lime
-                    k.verdict.startsWith("Missed") -> Nx.Danger
-                    else -> Nx.Muted
+                    k.verdict.startsWith("Good") -> Mk.Lime
+                    k.verdict.startsWith("Missed") -> Mk.Danger
+                    else -> Mk.Muted
                 }, fontSize = 12.sp)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(pct(k.returnPct), color = pctColor(k.returnPct), fontWeight = FontWeight.Bold)
-                k.spyPct?.let { Text("S&P ${pct(it)}", color = Nx.Muted, fontSize = 11.sp) }
+                k.spyPct?.let { Text("S&P ${pct(it)}", color = Mk.Muted, fontSize = 11.sp) }
             }
             Spacer(Modifier.width(6.dp))
             IconBtn(Icons.Filled.Delete) { onDelete(k.id) }
@@ -844,13 +844,13 @@ private fun SearchDialog(onClose: () -> Unit, onPick: (String) -> Unit) {
         text = {
             Column {
                 OutlinedTextField(q, { q = it }, label = { Text("Ticker or company name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                err?.let { Text(it, color = Nx.Danger, fontSize = 12.sp) }
+                err?.let { Text(it, color = Mk.Danger, fontSize = 12.sp) }
                 Spacer(Modifier.height(6.dp))
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                     hits.forEach { h ->
                         Row(Modifier.fillMaxWidth().clickable { onPick(h.symbol) }.padding(vertical = 8.dp)) {
-                            Text(h.symbol, color = Nx.Text, fontWeight = FontWeight.Bold, modifier = Modifier.width(72.dp))
-                            Text(h.name.orEmpty(), color = Nx.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(h.symbol, color = Mk.Text, fontWeight = FontWeight.Bold, modifier = Modifier.width(72.dp))
+                            Text(h.name.orEmpty(), color = Mk.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -878,10 +878,10 @@ private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft
             item {
                 var style by remember(resp.settings.style) { mutableStateOf(resp.settings.style) }
                 var styleMsg by remember { mutableStateOf<String?>(null) }
-                Text("What kind of picks", color = Nx.Muted, fontSize = 12.sp)
+                Text("What kind of picks", color = Mk.Muted, fontSize = 12.sp)
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("swing" to "Swing (weeks)", "growth" to "Growth (months)", "quality" to "Long-term (years)").forEach { (k, l) ->
-                        Chip(l, style == k, Nx.Lime) {
+                        Chip(l, style == k, Mk.Lime) {
                             if (style != k) {
                                 style = k
                                 styleMsg = "Rebuilding the list for ${l.lowercase()}… tap ↻ at the top in a minute or two."
@@ -890,14 +890,14 @@ private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft
                         }
                     }
                 }
-                styleMsg?.let { Text(it, color = Nx.Amber, fontSize = 12.sp) }
+                styleMsg?.let { Text(it, color = Mk.Amber, fontSize = 12.sp) }
                 Spacer(Modifier.height(6.dp))
                 var every by remember(resp.settings.interval) { mutableStateOf(resp.settings.interval) }
                 var nextAt by remember(resp.settings.nextAt) { mutableStateOf(resp.settings.nextAt) }
-                Text("Refresh the list", color = Nx.Muted, fontSize = 12.sp)
+                Text("Refresh the list", color = Mk.Muted, fontSize = 12.sp)
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("hourly" to "Hourly", "4h" to "Every 4h", "daily" to "Daily", "weekly" to "Weekly").forEach { (k, l) ->
-                        Chip(l, every == k, Nx.Magenta) {
+                        Chip(l, every == k, Mk.Magenta) {
                             every = k
                             scope.launch { runCatching { m.setPicksInterval(k) }.onSuccess { nextAt = it.nextAt } }
                         }
@@ -905,8 +905,8 @@ private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft
                 }
                 val desc = resp.settings.options[every]
                 val next = nextAt?.let { java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date((it * 1000).toLong())) }
-                Text(listOfNotNull(desc, next?.let { "next around $it" }).joinToString(" · "), color = Nx.Muted, fontSize = 12.sp)
-                if (every == "hourly" || every == "4h") Text("Runs on weekdays while the US market is open; prices and signals don't change outside it.", color = Nx.Muted, fontSize = 11.sp)
+                Text(listOfNotNull(desc, next?.let { "next around $it" }).joinToString(" · "), color = Mk.Muted, fontSize = 12.sp)
+                if (every == "hourly" || every == "4h") Text("Runs on weekdays while the US market is open; prices and signals don't change outside it.", color = Mk.Muted, fontSize = 11.sp)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     when {
@@ -916,7 +916,7 @@ private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft
                             (if (t.fromScreen > 0) " (${t.fromScreen} from the market-wide screen, ${t.fromSignals} from trade signals)" else "") +
                             ". Paper-trade them first."
                     },
-                    color = Nx.Muted, fontSize = 13.sp,
+                    color = Mk.Muted, fontSize = 13.sp,
                 )
             }
             items(t.picks, key = { "pick" + it.ticker }) { pk ->
@@ -925,12 +925,12 @@ private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft
                         ScorePill(pk.score)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(pk.ticker, color = Nx.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            pk.name?.let { Text(it, color = Nx.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            Text(pk.ticker, color = Mk.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            pk.name?.let { Text(it, color = Mk.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         }
-                        pk.price?.let { Text("$" + "%.2f".format(it), color = Nx.Text, fontSize = 15.sp) }
+                        pk.price?.let { Text("$" + "%.2f".format(it), color = Mk.Text, fontSize = 15.sp) }
                     }
-                    Text(pk.verdict, color = Nx.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                    Text(pk.verdict, color = Mk.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
                     pk.origin?.let { o ->
                         Text(
                             when (o) {
@@ -938,33 +938,33 @@ private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft
                                 "both" -> "Strong on the screen and has recent insider/politician buying"
                                 else -> "Found through insider, politician or fund buying"
                             },
-                            color = Nx.Cyan, fontSize = 12.sp,
+                            color = Mk.Cyan, fontSize = 12.sp,
                         )
                     }
                     pk.reasons.forEach { r ->
-                        Text(r, color = if (r.startsWith("−")) Nx.Danger.copy(alpha = 0.9f) else Nx.Text.copy(alpha = 0.85f), fontSize = 12.sp)
+                        Text(r, color = if (r.startsWith("−")) Mk.Danger.copy(alpha = 0.9f) else Mk.Text.copy(alpha = 0.85f), fontSize = 12.sp)
                     }
                     pk.plan?.let { pl ->
                         Spacer(Modifier.height(6.dp))
                         if (pl.stop != null && pl.target != null) {
                             Row(Modifier.fillMaxWidth()) {
-                                Column(Modifier.weight(1f)) { Text("Stop-loss", color = Nx.Muted, fontSize = 11.sp); Text("$" + "%.2f".format(pl.stop) + " (${"%.0f".format(pl.stopPct ?: 0.0)}%)", color = Nx.Danger, fontSize = 13.sp) }
-                                Column(Modifier.weight(1f)) { Text("Target", color = Nx.Muted, fontSize = 11.sp); Text("$" + "%.2f".format(pl.target) + " (+${"%.0f".format(pl.targetPct ?: 0.0)}%)", color = Nx.Lime, fontSize = 13.sp) }
-                                Column(Modifier.weight(1f)) { Text("Give it", color = Nx.Muted, fontSize = 11.sp); Text(pl.horizon.orEmpty(), color = Nx.Text, fontSize = 13.sp) }
+                                Column(Modifier.weight(1f)) { Text("Stop-loss", color = Mk.Muted, fontSize = 11.sp); Text("$" + "%.2f".format(pl.stop) + " (${"%.0f".format(pl.stopPct ?: 0.0)}%)", color = Mk.Danger, fontSize = 13.sp) }
+                                Column(Modifier.weight(1f)) { Text("Target", color = Mk.Muted, fontSize = 11.sp); Text("$" + "%.2f".format(pl.target) + " (+${"%.0f".format(pl.targetPct ?: 0.0)}%)", color = Mk.Lime, fontSize = 13.sp) }
+                                Column(Modifier.weight(1f)) { Text("Give it", color = Mk.Muted, fontSize = 11.sp); Text(pl.horizon.orEmpty(), color = Mk.Text, fontSize = 13.sp) }
                             }
-                            Text("Practice plan: sell if it hits either level, or reassess when the time's up.", color = Nx.Muted, fontSize = 10.sp)
-                        } else pl.horizon?.let { Text("Hold for $it", color = Nx.Muted, fontSize = 12.sp) }
+                            Text("Practice plan: sell if it hits either level, or reassess when the time's up.", color = Mk.Muted, fontSize = 10.sp)
+                        } else pl.horizon?.let { Text("Hold for $it", color = Mk.Muted, fontSize = 12.sp) }
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NexusButton("Paper trade", accent = Nx.Magenta) {
+                        NexusButton("Paper trade", accent = Mk.Magenta) {
                             onLog(TradeDraft(ticker = pk.ticker, price = pk.price?.toString().orEmpty(), kind = "paper", signal = "other",
                                 note = "Daily pick ${t.day}, score ${pk.score}" + (pk.plan?.let { pl ->
                                     if (pl.stop != null && pl.target != null) ". Plan: stop ${"%.2f".format(pl.stop)}, target ${"%.2f".format(pl.target)}, ${pl.horizon}" else ""
                                 } ?: "")))
                         }
                         var skipped by remember(pk.ticker) { mutableStateOf<String?>(null) }
-                        NexusButton(skipped ?: "Would skip", accent = Nx.Amber, enabled = skipped == null) {
+                        NexusButton(skipped ?: "Would skip", accent = Mk.Amber, enabled = skipped == null) {
                             skipped = "Saving…"
                             scope.launch {
                                 skipped = runCatching { m.addSkip(com.eoinknd16.nexus.markets.SkipIn(pk.ticker, pk.price, null, pk.score, "Daily pick ${t.day}")); "Skipped ✓" }.getOrElse { "Failed" }
@@ -974,12 +974,12 @@ private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft
                 }
             }
             if (t.rejected.isNotEmpty()) item {
-                Text((if (showRejected) "Hide" else "Show") + " the ${t.rejected.size} that didn't make it", color = Nx.Cyan, fontSize = 13.sp,
+                Text((if (showRejected) "Hide" else "Show") + " the ${t.rejected.size} that didn't make it", color = Mk.Cyan, fontSize = 13.sp,
                     modifier = Modifier.clickable { showRejected = !showRejected }.padding(vertical = 4.dp))
                 if (showRejected) t.rejected.forEach { r ->
                     Row(Modifier.fillMaxWidth().clickable { onTicker(r.ticker) }.padding(vertical = 3.dp)) {
-                        Text(r.ticker, color = Nx.Text, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(70.dp))
-                        Text("${r.score} · ${r.why}", color = Nx.Muted, fontSize = 12.sp)
+                        Text(r.ticker, color = Mk.Text, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(70.dp))
+                        Text("${r.score} · ${r.why}", color = Mk.Muted, fontSize = 12.sp)
                     }
                 }
             }
@@ -987,21 +987,21 @@ private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft
                 val tr = resp.track
                 HoloPanel(Modifier.fillMaxWidth()) {
                     HudLabel("How past picks did")
-                    if (tr.judged == 0) Text("Results show up a week after the first picks. This is the real test of whether the picks are any good.", color = Nx.Muted, fontSize = 13.sp)
+                    if (tr.judged == 0) Text("Results show up a week after the first picks. This is the real test of whether the picks are any good.", color = Mk.Muted, fontSize = 13.sp)
                     else {
-                        Text("${tr.beatSpy} of ${tr.judged} beat the S&P 500 since they were picked", color = Nx.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Average ${pct(tr.avgReturnPct)} vs S&P 500 ${pct(tr.avgSpyPct)}", color = Nx.Muted, fontSize = 13.sp)
+                        Text("${tr.beatSpy} of ${tr.judged} beat the S&P 500 since they were picked", color = Mk.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Average ${pct(tr.avgReturnPct)} vs S&P 500 ${pct(tr.avgSpyPct)}", color = Mk.Muted, fontSize = 13.sp)
                     }
                     tr.history.take(15).forEach { h ->
                         Row(Modifier.fillMaxWidth().clickable { onTicker(h.ticker) }.padding(vertical = 3.dp)) {
-                            Text("${h.day.substring(5)} ${h.ticker}", color = Nx.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            Text("${h.day.substring(5)} ${h.ticker}", color = Mk.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
                             Text(pct(h.returnPct), color = pctColor(h.returnPct), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text("  S&P ${pct(h.spyPct)}", color = Nx.Muted, fontSize = 12.sp)
+                            Text("  S&P ${pct(h.spyPct)}", color = Mk.Muted, fontSize = 12.sp)
                         }
                     }
                 }
             }
-            item { Text(DISCLAIMER, color = Nx.Muted, fontSize = 11.sp) }
+            item { Text(DISCLAIMER, color = Mk.Muted, fontSize = 11.sp) }
         }
     }
 }
@@ -1025,8 +1025,8 @@ private fun WatchTab(reload: Int, onTicker: (String) -> Unit) {
             w?.let { list ->
                 if (list.items.isEmpty()) item {
                     HoloPanel(Modifier.fillMaxWidth()) {
-                        Text("Track the companies you're interested in", color = Nx.Text, fontWeight = FontWeight.SemiBold)
-                        Text("Add a stock here or tap Watch on any stock page. Nexus scores it every day so you can see the trend, and alerts you when insiders, politicians or funds trade it, when it files something important, before its results and when it moves 8%+ in a day.", color = Nx.Muted, fontSize = 13.sp)
+                        Text("Track the companies you're interested in", color = Mk.Text, fontWeight = FontWeight.SemiBold)
+                        Text("Add a stock here or tap Watch on any stock page. Nexus scores it every day so you can see the trend, and alerts you when insiders, politicians or funds trade it, when it files something important, before its results and when it moves 8%+ in a day.", color = Mk.Muted, fontSize = 13.sp)
                     }
                 }
                 items(list.items, key = { "w" + it.ticker }) { it2 -> WatchRow(it2, onTicker) { scope.launch { runCatching { m.removeWatch(it2.ticker) }; local++ } } }
@@ -1048,20 +1048,20 @@ private fun WatchRow(w: com.eoinknd16.nexus.markets.WatchItem, onTicker: (String
     var open by remember(w.ticker) { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
-    HoloPanel(Modifier.fillMaxWidth().clickable { open = !open }, padding = 12.dp, accent = w.score?.let { scoreColor(it) } ?: Nx.Cyan) {
+    HoloPanel(Modifier.fillMaxWidth().clickable { open = !open }, padding = 12.dp, accent = w.score?.let { scoreColor(it) } ?: Mk.Cyan) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(w.ticker, color = Nx.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("${price(w.price)} · today ${pct(w.dayPct)}", color = Nx.Muted, fontSize = 12.sp)
+                Text(w.ticker, color = Mk.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("${price(w.price)} · today ${pct(w.dayPct)}", color = Mk.Muted, fontSize = 12.sp)
             }
             if (w.scoreHistory.size >= 2) MiniSpark(w.scoreHistory.map { it.score.toDouble() }, Modifier.width(70.dp).height(26.dp).padding(horizontal = 6.dp))
             Column(horizontalAlignment = Alignment.End) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     w.scoreChange?.takeIf { it != 0 }?.let { d ->
-                        Text((if (d > 0) "▲" else "▼") + abs(d), color = if (d > 0) Nx.Lime else Nx.Danger, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text((if (d > 0) "▲" else "▼") + abs(d), color = if (d > 0) Mk.Lime else Mk.Danger, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(6.dp))
                     }
-                    w.score?.let { ScorePill(it) } ?: Text("scoring…", color = Nx.Muted, fontSize = 12.sp)
+                    w.score?.let { ScorePill(it) } ?: Text("scoring…", color = Mk.Muted, fontSize = 12.sp)
                 }
                 Text("${pct(w.sinceAddedPct)} since added", color = pctColor(w.sinceAddedPct), fontSize = 11.sp)
             }
@@ -1070,31 +1070,31 @@ private fun WatchRow(w: com.eoinknd16.nexus.markets.WatchItem, onTicker: (String
             Text(a.text, color = levelColor(a.level), fontSize = 13.sp, maxLines = if (open) 4 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         }
         if (open) {
-            w.verdict?.let { Text(it, color = Nx.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp)) }
-            w.breakdown.forEach { Text(it, color = if (it.startsWith("−")) Nx.Danger.copy(alpha = 0.9f) else Nx.Text.copy(alpha = 0.85f), fontSize = 12.sp) }
+            w.verdict?.let { Text(it, color = Mk.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp)) }
+            w.breakdown.forEach { Text(it, color = if (it.startsWith("−")) Mk.Danger.copy(alpha = 0.9f) else Mk.Text.copy(alpha = 0.85f), fontSize = 12.sp) }
             if (w.scoreHistory.size >= 2) {
-                Text("Score over time", color = Nx.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                Text("Score over time", color = Mk.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
                 MiniSpark(w.scoreHistory.map { it.score.toDouble() }, Modifier.fillMaxWidth().height(50.dp))
                 Row(Modifier.fillMaxWidth()) {
-                    Text(w.scoreHistory.first().day.substring(5), color = Nx.Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                    Text("${w.scoreHistory.minOf { it.score }}–${w.scoreHistory.maxOf { it.score }}", color = Nx.Muted, fontSize = 10.sp)
+                    Text(w.scoreHistory.first().day.substring(5), color = Mk.Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                    Text("${w.scoreHistory.minOf { it.score }}–${w.scoreHistory.maxOf { it.score }}", color = Mk.Muted, fontSize = 10.sp)
                     Spacer(Modifier.weight(1f))
-                    Text(w.scoreHistory.last().day.substring(5), color = Nx.Muted, fontSize = 10.sp)
+                    Text(w.scoreHistory.last().day.substring(5), color = Mk.Muted, fontSize = 10.sp)
                 }
             }
             if (w.alerts.size > 1) {
-                Text("Recent updates", color = Nx.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                Text("Recent updates", color = Mk.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
                 w.alerts.forEach { a ->
                     val day = java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date((a.at * 1000).toLong()))
                     Text("$day · ${a.text}", color = levelColor(a.level), fontSize = 12.sp,
                         modifier = Modifier.padding(vertical = 1.dp).clickable(enabled = a.url != null) { a.url?.let { u -> runCatching { uri.openUri(u) } } })
                 }
             }
-            Text("Watching since ${w.addedOn}" + (w.addedPrice?.let { " at ${price(it)}" } ?: ""), color = Nx.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+            Text("Watching since ${w.addedOn}" + (w.addedPrice?.let { " at ${price(it)}" } ?: ""), color = Mk.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NexusButton("Open ${w.ticker}") { onTicker(w.ticker) }
-                NexusButton("Remove", accent = Nx.Danger) { confirm = true }
+                NexusButton("Remove", accent = Mk.Danger) { confirm = true }
             }
         }
     }
@@ -1118,59 +1118,59 @@ private fun PortfolioPanel(kind: String, reloadKey: Int, onTicker: (String) -> U
     val (pf, err, busy) = loader(Triple(kind, reloadKey, bump)) { m.portfolio(kind) }
     var editStart by remember { mutableStateOf(false) }
     var showPositions by remember(kind) { mutableStateOf(false) }
-    HoloPanel(Modifier.fillMaxWidth(), accent = if (kind == "paper") Nx.Magenta else Nx.Cyan) {
-        HudLabel(if (kind == "paper") "Paper portfolio" else "Trading 212 portfolio", color = if (kind == "paper") Nx.Magenta else Nx.Cyan)
+    HoloPanel(Modifier.fillMaxWidth(), accent = if (kind == "paper") Mk.Magenta else Mk.Cyan) {
+        HudLabel(if (kind == "paper") "Paper portfolio" else "Trading 212 portfolio", color = if (kind == "paper") Mk.Magenta else Mk.Cyan)
         if (busy && pf == null) Loading()
-        err?.let { Text(it, color = Nx.Danger, fontSize = 13.sp) }
+        err?.let { Text(it, color = Mk.Danger, fontSize = 13.sp) }
         pf?.let { p ->
-            p.error?.let { Text(it, color = Nx.Amber, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
+            p.error?.let { Text(it, color = Mk.Amber, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
             if (p.error == null) {
                 val cur = p.currency
                 Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp)) {
-                    Text(money(p.totalValue, cur), color = Nx.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text(money(p.totalValue, cur), color = Mk.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(8.dp))
                     val pl = p.unrealizedPl
                     if (p.totalReturnPct != null) Text("${pct(p.totalReturnPct)} overall", color = pctColor(p.totalReturnPct), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     else if (pl != null) Text((if (pl >= 0) "+" else "") + money(pl, cur) + " open P/L", color = pctColor(pl), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    Column(Modifier.weight(1f)) { Text("Cash", color = Nx.Muted, fontSize = 11.sp); Text(money(p.cash, cur), color = Nx.Text, fontSize = 14.sp) }
-                    Column(Modifier.weight(1f)) { Text("Invested", color = Nx.Muted, fontSize = 11.sp); Text(money(p.investedValue, cur), color = Nx.Text, fontSize = 14.sp) }
+                    Column(Modifier.weight(1f)) { Text("Cash", color = Mk.Muted, fontSize = 11.sp); Text(money(p.cash, cur), color = Mk.Text, fontSize = 14.sp) }
+                    Column(Modifier.weight(1f)) { Text("Invested", color = Mk.Muted, fontSize = 11.sp); Text(money(p.investedValue, cur), color = Mk.Text, fontSize = 14.sp) }
                     Column(Modifier.weight(1f)) {
-                        Text("Open P/L", color = Nx.Muted, fontSize = 11.sp)
+                        Text("Open P/L", color = Mk.Muted, fontSize = 11.sp)
                         Text(money(p.unrealizedPl, cur), color = pctColor(p.unrealizedPl), fontSize = 14.sp)
                     }
-                    p.realizedPl?.let { rp -> Column(Modifier.weight(1f)) { Text("Realised", color = Nx.Muted, fontSize = 11.sp); Text(money(rp, cur), color = pctColor(rp), fontSize = 14.sp) } }
+                    p.realizedPl?.let { rp -> Column(Modifier.weight(1f)) { Text("Realised", color = Mk.Muted, fontSize = 11.sp); Text(money(rp, cur), color = pctColor(rp), fontSize = 14.sp) } }
                 }
                 if (p.history.size >= 2) {
                     Spacer(Modifier.height(8.dp))
                     MiniSpark(p.history.map { it.value }, Modifier.fillMaxWidth().height(60.dp))
                     Row(Modifier.fillMaxWidth()) {
-                        Text(p.history.first().day, color = Nx.Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                        Text(p.history.last().day, color = Nx.Muted, fontSize = 10.sp)
+                        Text(p.history.first().day, color = Mk.Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                        Text(p.history.last().day, color = Mk.Muted, fontSize = 10.sp)
                     }
-                } else Text("The value chart builds up one point a day.", color = Nx.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                } else Text("The value chart builds up one point a day.", color = Mk.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                 if (p.positions.isNotEmpty()) {
-                    Text((if (showPositions) "Hide" else "Show") + " ${p.positions.size} position${if (p.positions.size > 1) "s" else ""}", color = Nx.Cyan, fontSize = 13.sp,
+                    Text((if (showPositions) "Hide" else "Show") + " ${p.positions.size} position${if (p.positions.size > 1) "s" else ""}", color = Mk.Cyan, fontSize = 13.sp,
                         modifier = Modifier.clickable { showPositions = !showPositions }.padding(vertical = 6.dp))
                     if (showPositions) p.positions.forEach { ps ->
                         Row(Modifier.fillMaxWidth().clickable { onTicker(ps.ticker) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(ps.ticker, color = Nx.Text, fontWeight = FontWeight.SemiBold)
-                                Text("${ps.quantity?.let { "%.4f".format(it).trimEnd('0').trimEnd('.') } ?: "?"} @ ${price(ps.averagePrice)} → ${price(ps.currentPrice)} ${ps.priceCurrency.orEmpty()}", color = Nx.Muted, fontSize = 11.sp)
+                                Text(ps.ticker, color = Mk.Text, fontWeight = FontWeight.SemiBold)
+                                Text("${ps.quantity?.let { "%.4f".format(it).trimEnd('0').trimEnd('.') } ?: "?"} @ ${price(ps.averagePrice)} → ${price(ps.currentPrice)} ${ps.priceCurrency.orEmpty()}", color = Mk.Muted, fontSize = 11.sp)
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(money(ps.value, cur), color = Nx.Text, fontSize = 14.sp)
+                                Text(money(ps.value, cur), color = Mk.Text, fontSize = 14.sp)
                                 Text(pct(ps.profitLossPct), color = pctColor(ps.profitLossPct), fontSize = 12.sp)
                             }
                         }
                     }
                 }
                 if (kind == "paper") {
-                    Text("Started with ${money(p.startCash, cur)} · change", color = Nx.Muted, fontSize = 11.sp,
+                    Text("Started with ${money(p.startCash, cur)} · change", color = Mk.Muted, fontSize = 11.sp,
                         modifier = Modifier.clickable { editStart = true }.padding(top = 4.dp))
                 }
-                p.note?.let { Text(it, color = Nx.Muted, fontSize = 10.sp) }
+                p.note?.let { Text(it, color = Mk.Muted, fontSize = 10.sp) }
             }
         }
     }
@@ -1187,7 +1187,7 @@ private fun PortfolioPanel(kind: String, reloadKey: Int, onTicker: (String) -> U
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
                         listOf("EUR", "USD", "GBP").forEach { c -> Chip(c, cur == c) { cur = c } }
                     }
-                    Text("Your paper cash = this, minus paper buys, plus paper sells.", color = Nx.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                    Text("Your paper cash = this, minus paper buys, plus paper sells.", color = Mk.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 }
             },
             confirmButton = {
