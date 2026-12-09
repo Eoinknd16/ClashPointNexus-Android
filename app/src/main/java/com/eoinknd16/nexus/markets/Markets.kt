@@ -26,6 +26,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -523,6 +525,98 @@ data class WatchQuote(
 @Serializable
 data class Quotes(val quotes: List<WatchQuote> = emptyList())
 
+@Serializable
+data class OrdersStatus(
+    val enabled: Boolean = false,
+    @kotlinx.serialization.SerialName("has_key") val hasKey: Boolean = false,
+    @kotlinx.serialization.SerialName("trading_switch") val tradingSwitch: Boolean = false,
+    val env: String = "live",
+    @kotlinx.serialization.SerialName("max_order_value") val maxOrderValue: Double? = null,
+)
+
+@Serializable
+data class OrderIn(
+    val ticker: String,
+    val side: String,
+    val type: String = "market",
+    val amount: Double,
+    @kotlinx.serialization.SerialName("amount_kind") val amountKind: String = "value",
+    @kotlinx.serialization.SerialName("limit_price") val limitPrice: Double? = null,
+    @kotlinx.serialization.SerialName("stop_price") val stopPrice: Double? = null,
+    @kotlinx.serialization.SerialName("stop_loss") val stopLoss: Double? = null,
+    @kotlinx.serialization.SerialName("good_till_cancel") val goodTillCancel: Boolean = false,
+    @kotlinx.serialization.SerialName("things_to_know") val thingsToKnow: List<String> = emptyList(),
+)
+
+@Serializable
+data class OrderPreview(
+    @kotlinx.serialization.SerialName("preview_id") val previewId: String,
+    @kotlinx.serialization.SerialName("expires_in") val expiresIn: Int = 120,
+    val ticker: String,
+    val name: String? = null,
+    val side: String,
+    val type: String,
+    val quantity: Double,
+    val price: Double? = null,
+    @kotlinx.serialization.SerialName("limit_price") val limitPrice: Double? = null,
+    @kotlinx.serialization.SerialName("stop_price") val stopPrice: Double? = null,
+    @kotlinx.serialization.SerialName("stop_loss") val stopLoss: Double? = null,
+    val currency: String? = null,
+    @kotlinx.serialization.SerialName("est_value") val estValue: Double? = null,
+    @kotlinx.serialization.SerialName("account_currency") val accountCurrency: String? = null,
+    @kotlinx.serialization.SerialName("est_value_account") val estValueAccount: Double? = null,
+    @kotlinx.serialization.SerialName("max_loss_account") val maxLossAccount: Double? = null,
+    val cash: Double? = null,
+    val env: String = "live",
+    val warnings: List<String> = emptyList(),
+)
+
+@Serializable
+data class OrderResult(
+    @kotlinx.serialization.SerialName("order_id") val orderId: Long = 0,
+    @kotlinx.serialization.SerialName("t212_id") val t212Id: Long? = null,
+    val status: String? = null,
+    val ticker: String = "",
+    val side: String = "",
+    val quantity: Double = 0.0,
+    @kotlinx.serialization.SerialName("stop_loss") val stopLoss: Double? = null,
+)
+
+@Serializable
+data class OpenOrder(
+    @kotlinx.serialization.SerialName("t212_id") val t212Id: Long? = null,
+    val ticker: String = "",
+    val type: String? = null,
+    val side: String? = null,
+    val quantity: Double? = null,
+    @kotlinx.serialization.SerialName("limit_price") val limitPrice: Double? = null,
+    @kotlinx.serialization.SerialName("stop_price") val stopPrice: Double? = null,
+    val status: String? = null,
+)
+
+@Serializable
+data class LoggedOrder(
+    val id: Long = 0,
+    @kotlinx.serialization.SerialName("t212_id") val t212Id: Long? = null,
+    val ticker: String = "",
+    val side: String = "",
+    val type: String = "",
+    val quantity: Double = 0.0,
+    val status: String = "",
+    @kotlinx.serialization.SerialName("fill_price") val fillPrice: Double? = null,
+    val error: String? = null,
+    @kotlinx.serialization.SerialName("created_at") val createdAt: Double = 0.0,
+)
+
+@Serializable
+data class OrdersList(
+    val open: List<OpenOrder> = emptyList(),
+    val recent: List<LoggedOrder> = emptyList(),
+    val error: String? = null,
+    val enabled: Boolean = false,
+    val env: String = "live",
+)
+
 val SOURCE_LABELS = mapOf(
     "congress" to "Congress", "insider" to "Insiders", "fund" to "Funds", "trump" to "Trump",
     "news" to "News", "own" to "My own idea", "other" to "Other",
@@ -598,12 +692,32 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
         }.build()
         client(p, 30_000).newCall(req).execute().use { r ->
             val text = r.body?.string().orEmpty()
-            if (!r.isSuccessful) throw IllegalStateException(
-                if (r.code == 422) "The server didn't accept that trade: check the numbers and date." else "Server error (${r.code})",
-            )
+            if (!r.isSuccessful) {
+                // FastAPI puts a readable reason in {"detail": "..."} for our own 400s (e.g. order checks).
+                val detail = runCatching {
+                    Http.json.parseToJsonElement(text).jsonObject["detail"]?.jsonPrimitive?.contentOrNull
+                }.getOrNull()
+                throw IllegalStateException(
+                    when {
+                        r.code == 400 && detail != null -> detail
+                        r.code == 401 -> "Server rejected the token. Check it in Markets settings."
+                        r.code == 422 -> "The server didn't accept that: check the numbers."
+                        else -> "Server error (${r.code})"
+                    },
+                )
+            }
             text
         }
     }
+
+    // ---- trading on Trading 212 ----
+    suspend fun ordersStatus(): OrdersStatus = Http.json.decodeFromString(OrdersStatus.serializer(), get("/api/orders/status", 15_000))
+    suspend fun previewOrder(o: OrderIn): OrderPreview =
+        Http.json.decodeFromString(OrderPreview.serializer(), send("POST", "/api/orders/preview", Http.json.encodeToString(OrderIn.serializer(), o)))
+    suspend fun confirmOrder(previewId: String): OrderResult =
+        Http.json.decodeFromString(OrderResult.serializer(), send("POST", "/api/orders/confirm", """{"preview_id":"$previewId"}"""))
+    suspend fun orders(): OrdersList = Http.json.decodeFromString(OrdersList.serializer(), get("/api/orders", 30_000))
+    suspend fun cancelOrder(t212Id: Long) { send("DELETE", "/api/orders/$t212Id", null) }
 
     suspend fun feed(source: String? = null, minScore: Int = 0, limit: Int = 40): Feed {
         val q = buildString {
