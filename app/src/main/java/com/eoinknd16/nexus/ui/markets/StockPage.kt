@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -531,7 +532,8 @@ fun MiniSpark(values: List<Double>, modifier: Modifier = Modifier) {
 private fun ReviewPanel(symbol: String, price: Double?, currency: String?, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) {
     val m = appContainer().markets
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val (rv, err, busy) = loader("review:$symbol") { m.review(symbol) }
+    var fresh by remember(symbol) { mutableIntStateOf(0) }
+    val (rv, err, busy) = loader("review:$symbol:$fresh") { m.review(symbol, fresh > 0) }
     var skipped by remember(symbol) { mutableStateOf<String?>(null) }
     var open by remember(symbol) { mutableStateOf(true) }
     val col = rv?.let { scoreColor(it.score) } ?: Mk.Cyan
@@ -548,6 +550,14 @@ private fun ReviewPanel(symbol: String, price: Double?, currency: String?, onClo
             err != null && rv == null -> Text("Couldn't review: $err", color = Mk.Muted, fontSize = 12.sp)
         }
         rv?.let { r ->
+            r.scoredAt?.let { at ->
+                val t = java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date((at * 1000).toLong()))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                    Text("Scored $t" + (if (r.pick != null && fresh == 0) " with today's picks" else ""), color = Mk.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    Text(if (busy && fresh > 0) "Re-scoring…" else "Re-score now", color = Mk.Cyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !busy) { fresh++ }.padding(horizontal = 6.dp, vertical = 10.dp))
+                }
+            }
             r.pick?.let { pk ->
                 if (pk.score != r.score) {
                     val at = pk.builtAt?.let { java.text.SimpleDateFormat("EEE d MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date((it * 1000).toLong())) } ?: pk.day
