@@ -11,6 +11,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import java.time.Instant
 
 /** Saved after logging in. Only the auth key is kept -- never the password. */
@@ -92,6 +93,52 @@ object StremioAccount {
             StremioProtocol.parseManifest(manifest, transport, fromStremio = true)
         }.distinctBy { it.url }
         return addons to skipped
+    }
+
+    /**
+     * Writes watch progress back to the account (what the official apps do), so Stremio and other
+     * Nexus devices see where you got to. Updates the existing library item, or adds a hidden
+     * ("temp") one so it shows in Continue Watching without adding it to the library.
+     */
+    suspend fun pushProgress(authKey: String, p: WatchProgress) {
+        val existing = runCatching {
+            val root = call("datastoreGet", buildJsonObject {
+                put("authKey", authKey); put("collection", "libraryItem"); put("all", false)
+                putJsonArray("ids") { add(kotlinx.serialization.json.JsonPrimitive(p.id)) }
+            })
+            ((root["result"] as? JsonArray)?.firstOrNull() as? JsonObject)
+        }.getOrNull()
+        val now = Instant.now().toString()
+        val oldState = existing?.get("state") as? JsonObject
+        fun num(k: String) = (oldState?.get(k) as? JsonPrimitive)?.doubleOrNull ?: 0.0
+        val videoId = p.episodeId ?: p.id
+        val sameVideo = ((oldState?.get("video_id") as? JsonPrimitive)?.contentOrNull ?: p.id) == videoId
+        val state = buildJsonObject {
+            put("lastWatched", now)
+            put("timeWatched", (if (sameVideo) num("timeWatched") else 0.0).toLong() + 10_000)
+            put("timeOffset", (p.positionSeconds * 1000).toLong())
+            put("overallTimeWatched", num("overallTimeWatched").toLong() + 10_000)
+            put("timesWatched", num("timesWatched").toLong())
+            put("flaggedWatched", num("flaggedWatched").toLong())
+            put("duration", ((p.durationSeconds ?: 0.0) * 1000).toLong())
+            put("video_id", videoId)
+            put("watched", (oldState?.get("watched") as? JsonPrimitive)?.contentOrNull ?: "")
+            put("noNotif", false)
+        }
+        val item = buildJsonObject {
+            if (existing != null) existing.forEach { (k, v) -> if (k != "state" && k != "_mtime") put(k, v) }
+            else {
+                put("_id", p.id); put("name", p.name); put("type", p.type.name); put("poster", p.poster ?: "")
+                put("posterShape", "poster"); put("removed", true); put("temp", true); put("_ctime", now)
+                putJsonObject("behaviorHints") { put("defaultVideoId", kotlinx.serialization.json.JsonNull); put("featuredVideoId", kotlinx.serialization.json.JsonNull); put("hasScheduledVideos", false) }
+            }
+            put("_mtime", now)
+            put("state", state)
+        }
+        call("datastorePut", buildJsonObject {
+            put("authKey", authKey); put("collection", "libraryItem")
+            putJsonArray("changes") { add(item) }
+        })
     }
 
     /** The account's addon collection exactly as Stremio stores it (for editing and writing back). */

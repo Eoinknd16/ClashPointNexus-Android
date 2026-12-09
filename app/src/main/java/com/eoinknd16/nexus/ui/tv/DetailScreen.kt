@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,7 +82,20 @@ fun DetailScreen(type: CatalogType, id: String) {
     val state by vm.state.collectAsStateWithLifecycle()
     val progress by vm.progress.collectAsStateWithLifecycle()
     val inLibrary by vm.inLibrary.collectAsStateWithLifecycle()
-    val pcPaired by vm.pcPaired.collectAsStateWithLifecycle()
+    val pcLinked by vm.pcPaired.collectAsStateWithLifecycle()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.eoinknd16.nexus.support.PairedTvs.init(ctx.applicationContext) }
+    val pairedTvs by com.eoinknd16.nexus.support.PairedTvs.list.collectAsStateWithLifecycle()
+    // "TV" sends to the living-room PC and/or Nexus on a paired Samsung / Fire TV.
+    val pcPaired = pcLinked || pairedTvs.isNotEmpty()
+    var castPick by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Pair<Episode?, StreamOption?>?>(null) }
+    val cast: (Episode?, StreamOption?) -> Unit = { ep, s ->
+        when {
+            pcLinked && pairedTvs.isEmpty() -> vm.sendToTv(ep, s)
+            !pcLinked && pairedTvs.size == 1 -> vm.sendToNexusTv(pairedTvs[0], ep, s)
+            else -> castPick = ep to s
+        }
+    }
 
     val startPlayer: (com.eoinknd16.nexus.media.PlaybackRequest) -> Unit = { req ->
         playback.start(req)
@@ -132,7 +146,7 @@ fun DetailScreen(type: CatalogType, id: String) {
                             },
                             onSources = { vm.openSources(if (episodic) vm.nextEpisode() else null) },
                             onLibrary = vm::toggleLibrary,
-                            onCast = { vm.sendToTv(if (episodic) vm.nextEpisode() else null) },
+                            onCast = { cast(if (episodic) vm.nextEpisode() else null, null) },
                         )
                     }
                     if (episodic) {
@@ -182,7 +196,23 @@ fun DetailScreen(type: CatalogType, id: String) {
             pcPaired = pcPaired,
             onDismiss = vm::closeSources,
             onPlay = { s -> vm.playFromSheet(s)?.let(startPlayer) },
-            onCast = { s -> vm.closeSources(); vm.sendToTv(sheet.episode, s) },
+            onCast = { s -> vm.closeSources(); cast(sheet.episode, s) },
+        )
+    }
+
+    castPick?.let { (ep, s) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { castPick = null },
+            title = { Text("Play on…") },
+            text = {
+                Column {
+                    if (pcLinked) Text("Living-room PC", color = Nx.Text, modifier = Modifier.fillMaxWidth().nexusPress({ castPick = null; vm.sendToTv(ep, s) }).padding(14.dp))
+                    pairedTvs.forEach { tv ->
+                        Text(tv.name, color = Nx.Text, modifier = Modifier.fillMaxWidth().nexusPress({ castPick = null; vm.sendToNexusTv(tv, ep, s) }).padding(14.dp))
+                    }
+                }
+            },
+            confirmButton = { androidx.compose.material3.TextButton({ castPick = null }) { Text("Cancel") } },
         )
     }
 }

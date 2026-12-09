@@ -114,6 +114,35 @@ fun SettingsScreen() {
                     }
                 }
 
+                if (BuildConfig.FLAVOR == "tv") Column {
+                    HudLabel("Control from your phone")
+                    Spacer(Modifier.height(10.dp))
+                    HoloPanel(Modifier.fillMaxWidth(), accent = Nx.Lime) {
+                        var code by remember { mutableStateOf<String?>(null) }
+                        val pairScope = rememberCoroutineScope()
+                        Text("In Nexus on your phone open TV remote, choose Pair a TV and type this code.", style = MaterialTheme.typography.bodyMedium, color = Nx.Muted)
+                        code?.let { Text(it, style = MaterialTheme.typography.displayMedium, color = Nx.Lime, modifier = Modifier.padding(vertical = 8.dp)) }
+                        Spacer(Modifier.height(12.dp))
+                        NexusButton("Show a pairing code", accent = Nx.Lime, filled = true) {
+                            code = "…"
+                            pairScope.launch {
+                                code = runCatching { com.eoinknd16.nexus.support.Support.pairCode(context.applicationContext).let { it.take(3) + " " + it.drop(3) } }
+                                    .getOrElse { "Couldn't get a code: ${it.describe()}" }
+                            }
+                        }
+                    }
+                }
+
+                if (BuildConfig.FLAVOR != "tv") Column {
+                    HudLabel("TV remote")
+                    Spacer(Modifier.height(10.dp))
+                    HoloPanel(Modifier.fillMaxWidth(), accent = Nx.Magenta) {
+                        Text("Control Nexus on your Samsung TV or Fire TV: play, pause, seek, subtitles, and send shows and movies to it.", style = MaterialTheme.typography.bodyMedium, color = Nx.Muted)
+                        Spacer(Modifier.height(12.dp))
+                        NexusButton("Open TV remote", accent = Nx.Magenta, filled = true) { nav.navigate(Routes.TV_REMOTE) }
+                    }
+                }
+
                 if (BuildConfig.FLAVOR != "tv") Column {
                     HudLabel("Family TVs")
                     Spacer(Modifier.height(10.dp))

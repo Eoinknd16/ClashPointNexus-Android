@@ -36,6 +36,7 @@ val SCREEN_TARGETS = listOf(
     "markets" to "Markets (trades & journal)",
     "setups" to "Saved setups",
     "familytvs" to "Family TVs (remote support)",
+    "tvremote" to "TV remote (Samsung / Fire TV)",
     "apps" to "App drawer",
     "settings" to "Settings",
     "customize" to "Customise",
@@ -79,6 +80,7 @@ fun screenRoute(key: String): String? = when (key) {
     "markets" -> Routes.MARKETS
     "setups" -> Routes.SETUPS
     "familytvs" -> Routes.FAMILY_TVS
+    "tvremote" -> Routes.TV_REMOTE
     else -> null
 }
 

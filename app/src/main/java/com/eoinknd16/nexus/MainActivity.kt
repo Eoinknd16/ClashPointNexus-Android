@@ -179,6 +179,7 @@ open class MainActivity : ComponentActivity() {
                         composable(Routes.SETUPS) { com.eoinknd16.nexus.ui.settings.SetupsScreen() }
                         composable(Routes.MARKETS) { com.eoinknd16.nexus.ui.markets.MarketsScreen() }
                         composable(Routes.FAMILY_TVS) { com.eoinknd16.nexus.ui.settings.FamilyTvsScreen() }
+                        composable(Routes.TV_REMOTE) { com.eoinknd16.nexus.ui.settings.TvRemoteScreen() }
                     }
                     com.eoinknd16.nexus.ui.NightVeil()
                     com.eoinknd16.nexus.support.SupportMessage()

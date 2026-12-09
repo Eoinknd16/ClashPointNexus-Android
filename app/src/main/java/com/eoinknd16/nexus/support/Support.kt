@@ -35,11 +35,11 @@ import kotlinx.serialization.json.putJsonObject
 import java.util.UUID
 
 /**
- * Remote support for the family's Fire TVs. Private by default: while Nexus is open (only then),
- * the TV asks Eoin's support server "anything for me?" every couple of minutes (every 2 seconds
- * while he's "live" on it), sending nothing but its ID. It only sends data (what's on screen,
- * what's playing, Stremio login, addons, problems, logs) when he asks for it, and runs the fixes
- * he sends. Problems are kept on the TV until he asks. The family never has to do anything.
+ * Remote support and phone remote control for the Fire TV app. Private by default: while Nexus is
+ * open (only then) the TV keeps one quiet "anything for me?" request open to Eoin's server, sending
+ * nothing but its ID, so a paired phone or Eoin's support screen reaches it instantly. It sends data
+ * (what's on screen/playing, Stremio login, addons, problems, logs) only when asked, and runs what
+ * it's sent: play this, pause/seek, remote keys, fixes. Problems stay on the TV until asked for.
  */
 object Support {
     const val SERVER = "https://support.clashpointgames.com"
@@ -48,6 +48,15 @@ object Support {
     @Volatile var screen: String = ""
     data class Playing(val title: String, val pos: Double, val dur: Double, val source: String, val error: String? = null)
     @Volatile var playing: Playing? = null
+
+    /** Set by the player screen while something plays, so a paired phone can control it. */
+    class PlayerHook(
+        val play: () -> Unit, val pause: () -> Unit, val isPaused: () -> Boolean, val seekTo: (Double) -> Unit,
+        val position: () -> Double, val duration: () -> Double, val stop: () -> Unit,
+        val subtitleLangs: () -> List<String>, val setSubtitle: (String) -> Unit,
+        val title: () -> String, val poster: () -> String?,
+    )
+    @Volatile var player: PlayerHook? = null
 
     /** A message from Eoin to show on screen. */
     val message = MutableStateFlow<String?>(null)
@@ -101,17 +110,19 @@ object Support {
         log("Nexus ${BuildConfig.VERSION_NAME} started")
         c.scope.launch {
             delay(3000)
-            var pollMs = 60_000L
+            var fails = 0
             while (true) {
                 // Only while Nexus is on screen: no contact at all when it's closed or in the background.
                 while (activity == null) delay(1000)
-                val next = runCatching { beat(app, c, prefs) }.getOrElse { e -> log("Support check-in failed: ${e.describe()}"); null }
-                if (next != null) pollMs = next
-                // Sleep, but wake early for errors or when the app comes to the front.
-                var waited = 0L
-                val limit = if (next == null) 120_000L else pollMs
-                while (waited < limit && !wake) { delay(500); waited += 500 }
-                wake = false
+                // The server holds each request open until there's something to do, so loop straight away.
+                val ok = runCatching { beat(app, c, prefs) }.onFailure { e -> log("Support connection failed: ${e.describe()}") }.isSuccess
+                if (ok) { fails = 0; delay(50) } else {
+                    fails++
+                    var waited = 0L
+                    val limit = minOf(120_000L, 5_000L * fails)
+                    while (waited < limit && !wake) { delay(500); waited += 500 }
+                    wake = false
+                }
             }
         }
     }
@@ -146,7 +157,7 @@ object Support {
             if (logs.isNotEmpty()) putJsonArray("logs") { logs.forEach { add(JsonPrimitive(it)) } }
         }
         val raw = try {
-            Http.postJson("$SERVER/api/device/beat", body.toString(), mapOf("Authorization" to "Bearer $token"), timeoutMs = 15_000)
+            Http.postJson("$SERVER/api/device/wait", body.toString(), mapOf("Authorization" to "Bearer $token"), timeoutMs = 40_000)
         } catch (e: com.eoinknd16.nexus.core.HttpException) {
             // Put things back so they aren't lost; a 401 means the server forgot us: say hello again.
             synchronized(pendingErrors) { pendingErrors.addAll(0, errors) }
@@ -168,7 +179,17 @@ object Support {
             val result = runCatching {
                 when (type) {
                     "status" -> { wantStatus = true; "Status coming" }
-                    "message" -> { message.value = p("text") ?: ""; "Shown" }
+                    "play" -> onPlayer { it.play(); "Playing" }
+                    "pause" -> onPlayer { it.pause(); "Paused" }
+                    "togglePause" -> onPlayer { if (it.isPaused()) { it.play(); "Playing" } else { it.pause(); "Paused" } }
+                    "stop" -> onPlayer { it.stop(); "Stopped" }
+                    "seek" -> onPlayer { h ->
+                        val to = p("to")?.toDoubleOrNull() ?: (h.position() + (p("by")?.toDoubleOrNull() ?: 0.0))
+                        h.seekTo(to.coerceIn(0.0, maxOf(0.0, h.duration() - 2))); "At ${to.toLong() / 60}:${"%02d".format(to.toLong() % 60)}"
+                    }
+                    "subtitles" -> onPlayer { it.setSubtitle(p("lang") ?: "off"); "Subtitles ${p("lang")}" }
+                    "playTitle" -> playTitle(c, payload)
+                    "message" -> { message.value = (if (payload["pairedOk"] != null) "✓ " else "") + (p("text") ?: ""); "Shown" }
                     "resync" -> { val r = c.media.stremioSync(); "Synced: ${r.addons} addons, ${r.libraryItems} in library" }
                     "addAddon" -> addAddon(c, p("url") ?: error("no url"))
                     "removeAddon" -> removeAddon(c, p("url") ?: error("no url"))
@@ -206,15 +227,22 @@ object Support {
 
     private suspend fun status(app: Application, c: AppContainer): JsonObject {
         val account = c.media.account.value
+        // Read the player on the main thread first (ExoPlayer requires it).
+        val nowPlaying = player?.let { h ->
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                buildJsonObject {
+                    put("title", h.title()); put("pos", h.position()); put("dur", h.duration()); put("paused", h.isPaused())
+                    h.poster()?.let { put("poster", it) }
+                    putJsonArray("subs") { h.subtitleLangs().forEach { add(JsonPrimitive(it)) } }
+                    playing?.error?.let { put("error", it) }
+                }
+            }
+        }
         return buildJsonObject {
             put("version", BuildConfig.VERSION_NAME)
             put("model", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE}")
             put("screen", screen)
-            playing?.let { pl ->
-                putJsonObject("playing") {
-                    put("title", pl.title); put("pos", pl.pos); put("dur", pl.dur); put("source", pl.source); pl.error?.let { put("error", it) }
-                }
-            }
+            nowPlaying?.let { put("playing", it) }
             putJsonObject("stremio") { put("linked", account.isLinked); put("email", account.email) }
             putJsonArray("addons") {
                 c.media.addons.value.forEach { a -> add(buildJsonObject { put("name", a.name); put("url", a.url) }) }
@@ -242,6 +270,41 @@ object Support {
             proc.inputStream.bufferedReader().readLines().also { proc.destroy() }
         }.getOrDefault(emptyList())
         return listOf("---- Nexus log ----") + mine + listOf("---- Android log ----") + sys
+    }
+
+    private suspend fun onPlayer(block: (PlayerHook) -> String): String {
+        val h = player ?: error("Nothing is playing")
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { block(h) }
+    }
+
+    /** Pairing code to show on the TV (the phone types it in to pair). */
+    suspend fun pairCode(app: Context): String {
+        val prefs = app.getSharedPreferences("support", Context.MODE_PRIVATE)
+        val token = prefs.getString("token", null) ?: error("Not connected to the support server yet: try again in a minute")
+        val raw = Http.postJson("$SERVER/api/device/paircode", "{}", mapOf("Authorization" to "Bearer $token"), 15_000)
+        return (Http.json.parseToJsonElement(raw).jsonObject["code"] as? JsonPrimitive)?.contentOrNull ?: error("No code")
+    }
+
+    /** "Play this on the TV" from a phone: find sources with this TV's addons and start the best one
+     * (or the exact link the phone picked). */
+    private suspend fun playTitle(c: AppContainer, payload: JsonObject): String {
+        fun p(k: String) = (payload[k] as? JsonPrimitive)?.contentOrNull
+        val type = CatalogType(p("type") ?: "movie")
+        val id = p("id") ?: error("No title")
+        val meta = c.media.meta(type, id) ?: error("Couldn't find $id")
+        val vid = p("videoId") ?: id
+        val ep = if (type.name == "series") meta.episodes.firstOrNull { it.id == vid } ?: error("Episode not found") else null
+        val streams = p("url")?.let { url ->
+            listOf(com.eoinknd16.nexus.media.StreamOption("From phone", "Phone", com.eoinknd16.nexus.media.StreamSource.Direct(url), url, null, emptyList()))
+        } ?: c.media.streams(type, vid).streams
+        val index = streams.indexOfFirst { it.playableUrl != null && it.source !is com.eoinknd16.nexus.media.StreamSource.External }
+        if (index < 0) error("No playable source for ${meta.item.name}")
+        val start = c.media.progressFor(type, id)?.takeIf { (it.episodeId ?: id) == vid && it.isResumable }?.positionSeconds ?: 0.0
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+            c.playback.start(com.eoinknd16.nexus.media.PlaybackRequest(meta.item, ep, streams, index, start))
+            navigate.tryEmit(com.eoinknd16.nexus.ui.Routes.PLAYER)
+        }
+        return "Playing ${meta.item.name}${ep?.let { " S${it.season}E${it.episode}" } ?: ""} (${streams[index].addonName})"
     }
 
     // ---- Fixes -----------------------------------------------------------------------------------

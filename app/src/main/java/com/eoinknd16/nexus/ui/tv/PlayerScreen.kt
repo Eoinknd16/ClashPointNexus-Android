@@ -173,7 +173,8 @@ fun PlayerScreen() {
             episodeId = ep?.id,
             updatedAt = System.currentTimeMillis(),
         )
-        container.scope.launch { container.media.saveProgress(entry) }
+        // Pushed to Stremio when it ends or isn't playing (paused/leaving), else every 30s.
+        container.scope.launch { container.media.saveProgress(entry, force = ended || !player.isPlaying) }
     }
 
     // (Re)load whenever the selected stream changes. Position comes from the request.
@@ -236,6 +237,29 @@ fun PlayerScreen() {
             player.removeListener(listener)
             player.release()
         }
+    }
+    // Phone remote control (via Support) drives this player.
+    DisposableEffect(player) {
+        com.eoinknd16.nexus.support.Support.player = com.eoinknd16.nexus.support.Support.PlayerHook(
+            play = { player.play() },
+            pause = { player.pause() },
+            isPaused = { !player.playWhenReady },
+            seekTo = { s -> player.seekTo((s * 1000).toLong().coerceAtLeast(0)) },
+            position = { player.currentPosition / 1000.0 },
+            duration = { player.duration.takeIf { it > 0 }?.div(1000.0) ?: 0.0 },
+            stop = { nav.popBackStack() },
+            subtitleLangs = { subtitles.map { it.lang }.distinct() },
+            setSubtitle = { lang ->
+                val sub = if (lang == "off") null else subtitles.firstOrNull { it.lang == lang } ?: error("No $lang subtitles")
+                activeSubtitle = sub
+                val pos = player.currentPosition
+                player.setMediaItem(mediaItemFor(req, sub), pos)
+                player.prepare()
+            },
+            title = { req.title },
+            poster = { req.item.poster },
+        )
+        onDispose { com.eoinknd16.nexus.support.Support.player = null }
     }
     LaunchedEffect(player) {
         while (isActive) {
