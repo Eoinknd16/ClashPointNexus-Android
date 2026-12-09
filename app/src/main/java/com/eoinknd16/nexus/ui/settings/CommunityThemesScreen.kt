@@ -1,0 +1,240 @@
+package com.eoinknd16.nexus.ui.settings
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.eoinknd16.nexus.core.Http
+import com.eoinknd16.nexus.core.describe
+import com.eoinknd16.nexus.look.BackdropStyle
+import com.eoinknd16.nexus.look.FontChoice
+import com.eoinknd16.nexus.look.Look
+import com.eoinknd16.nexus.look.LookState
+import com.eoinknd16.nexus.ui.EmptyBlock
+import com.eoinknd16.nexus.ui.LoadingBlock
+import com.eoinknd16.nexus.ui.ScreenHeader
+import com.eoinknd16.nexus.ui.appContainer
+import com.eoinknd16.nexus.ui.fx.HoloPanel
+import com.eoinknd16.nexus.ui.fx.NexusBackdrop
+import com.eoinknd16.nexus.ui.fx.NexusButton
+import com.eoinknd16.nexus.ui.fx.nexusPress
+import com.eoinknd16.nexus.ui.theme.Nx
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+
+/** One theme from the shared community repo (the same list the PC and both TV apps show). */
+data class CommunityTheme(
+    val folder: String, val name: String, val author: String?, val description: String?,
+    val colors: Map<String, String>, val backdrop: String, val font: String?, val hero: String?, val preview: String?,
+)
+
+object CommunityThemes {
+    const val REPO = "Eoinknd16/ClashPointNexus-Themes"
+    private const val INDEX = "https://raw.githubusercontent.com/$REPO/main/index.json"
+
+    suspend fun list(): List<CommunityTheme> {
+        val root = Http.json.parseToJsonElement(Http.getText(INDEX, timeoutMs = 15_000)).jsonObject
+        return root["themes"]!!.jsonArray.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
+            CommunityTheme(
+                folder = s("folder") ?: return@mapNotNull null, name = s("name") ?: s("folder")!!, author = s("author"), description = s("description"),
+                colors = (o["colors"] as? JsonObject)?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull ?: "" } ?: emptyMap(),
+                backdrop = s("backdrop") ?: "stars", font = s("font"), hero = s("hero"), preview = s("preview"),
+            )
+        }
+    }
+
+    /** Colours, backdrop and font from [t] onto the current look (layout and everything else stays). */
+    fun apply(l: Look, t: CommunityTheme): Look {
+        val c = t.colors
+        val p = l.palette
+        return l.copy(
+            presetName = t.name,
+            palette = p.copy(
+                accent = c["accent"] ?: p.accent, accent2 = c["accent2"] ?: p.accent2,
+                background = c["bg"] ?: p.background, deep = c["surface"] ?: p.deep, panel = c["panel"] ?: c["surface"] ?: p.panel,
+                text = c["text"] ?: p.text, muted = c["muted"] ?: p.muted,
+                good = c["good"] ?: p.good, warn = c["warn"] ?: p.warn, danger = c["danger"] ?: p.danger,
+                followWallpaper = false,
+            ),
+            backdrop = l.backdrop.copy(style = when (t.backdrop) {
+                "nebula" -> BackdropStyle.Nebula; "grid" -> BackdropStyle.Grid; "waves" -> BackdropStyle.Waves
+                "plain" -> BackdropStyle.Plain; else -> BackdropStyle.Stars
+            }),
+            fonts = t.font?.let { f -> FontChoice.entries.firstOrNull { it.label.equals(f, true) || it.name.equals(f.replace(" ", ""), true) } }
+                ?.let { l.fonts.copy(heading = it, body = it) } ?: l.fonts,
+        )
+    }
+
+    /** The current look as a theme.json every Nexus understands (PC CSS vars included). */
+    fun export(l: Look, name: String, author: String): String {
+        val p = l.palette
+        fun rgb(hex: String) = hex.removePrefix("#").take(6).let { h -> runCatching { "${h.substring(0, 2).toInt(16)} ${h.substring(2, 4).toInt(16)} ${h.substring(4, 6).toInt(16)}" }.getOrDefault("0 0 0") }
+        val o = buildJsonObject {
+            put("name", name); put("author", author)
+            putJsonObject("colors") {
+                put("bg", p.background); put("surface", p.deep); put("panel", p.panel); put("accent", p.accent); put("accent2", p.accent2)
+                put("text", p.text); put("muted", p.muted); put("good", p.good); put("warn", p.warn); put("danger", p.danger)
+            }
+            put("backdrop", when (l.backdrop.style) { BackdropStyle.Nebula -> "nebula"; BackdropStyle.Grid -> "grid"; BackdropStyle.Waves -> "waves"; BackdropStyle.Plain -> "plain"; else -> "stars" })
+            put("font", l.fonts.heading.label)
+            putJsonObject("vars") {
+                put("--color-bg", rgb(p.background)); put("--color-surface", rgb(p.deep)); put("--color-surface-hi", rgb(p.panel))
+                put("--color-accent", rgb(p.accent)); put("--color-accent-2", rgb(p.accent2)); put("--color-muted", rgb(p.muted))
+            }
+        }
+        return kotlinx.serialization.json.Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), o)
+    }
+
+    /** GitHub's "new file" page with the theme filled in: one tap on Propose changes submits it. */
+    fun submitUrl(name: String, json: String): String {
+        val folder = name.trim().replace(Regex("[^A-Za-z0-9 _-]"), "").replace(' ', '-').ifBlank { "My-Theme" }
+        return "https://github.com/$REPO/new/main?filename=" + Uri.encode("$folder/theme.json") + "&value=" + Uri.encode(json)
+    }
+}
+
+private fun color(hex: String?): Color = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.Gray)
+
+@Composable
+fun CommunityThemesScreen() {
+    val context = LocalContext.current
+    val c = appContainer()
+    var themes by remember { mutableStateOf<List<CommunityTheme>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var share by remember { mutableStateOf(false) }
+    var attempt by remember { mutableStateOf(0) }
+    val current = LookState.look.presetName
+    LaunchedEffect(attempt) { runCatching { CommunityThemes.list() }.fold({ themes = it }, { error = it.describe() }) }
+
+    NexusBackdrop(intensity = 0.4f) {
+        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            ScreenHeader("Community themes", "shared by every Nexus · PC, phone, TVs")
+            val list = themes
+            when {
+                error != null -> EmptyBlock("Couldn't load themes", error!!) { NexusButton("Try again") { error = null; themes = null; attempt++ } }
+                list == null -> LoadingBlock("Loading themes…")
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(160.dp), contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        HoloPanel(Modifier.fillMaxWidth(), accent = Nx.Magenta) {
+                            Text("Share your look", style = MaterialTheme.typography.titleMedium, color = Nx.Text)
+                            Text("Sends your colours, backdrop and font to the community. It shows up on every Nexus once it's accepted.", color = Nx.Muted, style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(10.dp))
+                            NexusButton("Share my look", icon = Icons.Filled.Share, accent = Nx.Magenta, filled = true) { share = true }
+                        }
+                    }
+                    items(list, key = { it.folder }) { t ->
+                        ThemeCard(t, t.name == current) { c.editLook("Theme") { CommunityThemes.apply(it, t) } }
+                    }
+                }
+            }
+        }
+    }
+
+    if (share) {
+        var name by remember { mutableStateOf("") }
+        var author by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { share = false },
+            title = { Text("Share your look") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(name, { name = it.take(40) }, label = { Text("Theme name") }, singleLine = true)
+                    OutlinedTextField(author, { author = it.take(40) }, label = { Text("Your name") }, singleLine = true)
+                    Text("GitHub opens with it filled in: sign in and press Propose changes. Add a picture there too if you like (hero.jpg).", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    share = false
+                    val json = CommunityThemes.export(LookState.look, name.ifBlank { "My theme" }, author.ifBlank { "Anonymous" })
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(CommunityThemes.submitUrl(name, json))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }, enabled = name.isNotBlank()) { Text("Open GitHub") }
+            },
+            dismissButton = { TextButton({ share = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun ThemeCard(t: CommunityTheme, active: Boolean, onApply: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    val border by animateColorAsState(if (active) Nx.Lime else color(t.colors["accent"]).copy(alpha = 0.35f), tween(250), label = "b")
+    Column(Modifier.fillMaxWidth().clip(shape).background(color(t.colors["bg"])).border(if (active) 2.dp else 1.dp, border, shape).nexusPress(onApply)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 10f)) {
+            if (t.preview != null) AsyncImage(t.preview, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(color(t.colors["accent"]), color(t.colors["accent2"])))))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to color(t.colors["bg"]))))
+            AnimatedVisibility(active, enter = fadeIn(), modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                Box(Modifier.size(26.dp).clip(CircleShape).background(Nx.Lime), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Check, "In use", tint = Color(0xFF06120A), modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        Column(Modifier.padding(10.dp)) {
+            Text(t.name, style = MaterialTheme.typography.titleSmall, color = color(t.colors["text"]), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            t.author?.let { Text("by $it", style = MaterialTheme.typography.labelSmall, color = color(t.colors["muted"]), maxLines = 1) }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("accent", "accent2", "panel", "text").forEach { k -> Box(Modifier.size(16.dp).clip(CircleShape).background(color(t.colors[k])).border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)) }
+            }
+        }
+    }
+}

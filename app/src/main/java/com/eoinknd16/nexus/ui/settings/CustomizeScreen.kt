@@ -186,6 +186,13 @@ fun CustomizeScreen() {
                     Spacer(Modifier.height(10.dp))
                     NexusButton("Saved setups", icon = Icons.Filled.Edit, accent = Nx.Lime, filled = true) { nav.navigate(Routes.SETUPS) }
                 }
+                Spacer(Modifier.height(10.dp))
+                HoloPanel(Modifier.fillMaxWidth(), accent = Nx.Magenta) {
+                    Text("Community themes", style = MaterialTheme.typography.titleMedium, color = Nx.Text)
+                    Text("Themes made by Nexus users, the same ones the PC and TV apps have. Apply one in a tap, or share your own look.", style = MaterialTheme.typography.bodyMedium, color = Nx.Muted)
+                    Spacer(Modifier.height(10.dp))
+                    NexusButton("Browse themes", icon = Icons.Filled.Edit, accent = Nx.Magenta, filled = true) { nav.navigate(Routes.THEMES) }
+                }
                 }
 
                 Section("Presets", "Current: ${look.presetName}", icon = androidx.compose.material.icons.Icons.Filled.AutoAwesome, heading = "Style", searchable = false, keywords = "theme style preset") {
