@@ -865,6 +865,76 @@ private fun SearchDialog(onClose: () -> Unit, onPick: (String) -> Unit) {
 // ---- daily picks ---------------------------------------------------------------------------------------
 
 @Composable
+private fun PickSettingsPanel(st: com.eoinknd16.nexus.markets.PicksSettings, scope: kotlinx.coroutines.CoroutineScope, m: com.eoinknd16.nexus.markets.Markets) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var style by remember(st.style) { mutableStateOf(st.style) }
+    var count by remember(st.maxPicks) { mutableIntStateOf(st.maxPicks) }
+    var floor by remember(st.minScore) { mutableIntStateOf(st.minScore) }
+    var every by remember(st.interval) { mutableStateOf(st.interval) }
+    var nextAt by remember(st.nextAt) { mutableStateOf(st.nextAt) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    val rebuilt = "Rebuilding the list… tap ↻ at the top in a minute or two."
+    val styles = listOf(
+        "spec" to "High-risk bets", "swing" to "Swing trades", "growth" to "Growth", "quality" to "Long-term holds",
+    )
+    DeckPanel(Modifier.fillMaxWidth(), strong = true, onClick = { open = !open }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Hud("Pick settings")
+                Heading(styles.firstOrNull { it.first == style }?.second ?: style, size = 18.sp, weight = FontWeight.SemiBold)
+                Text("Up to $count picks · score $floor+ · ${st.options[every] ?: every}", color = Mk.Muted, fontSize = 12.sp)
+            }
+            Text(if (open) "Close" else "Change", color = Mk.Cyan, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        }
+        if (open) {
+            Spacer(Modifier.height(14.dp))
+            Hud("What kind of picks", size = 10.sp)
+            Spacer(Modifier.height(6.dp))
+            styles.forEach { (k, l) ->
+                val on = style == k
+                val accent = if (k == "spec") Mk.Magenta else Mk.Cyan
+                Column(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (on) accent.copy(alpha = 0.1f) else Color.Transparent)
+                        .border(1.dp, if (on) accent else Mk.Line, RoundedCornerShape(10.dp))
+                        .clickable {
+                            if (!on) { style = k; msg = rebuilt; scope.launch { runCatching { m.setPicksStyle(k) }.onFailure { msg = it.message } } }
+                        }.padding(12.dp),
+                ) {
+                    Text((st.styles[k] ?: l), color = if (on) accent else Mk.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    st.styleHints[k]?.let { Text(it, color = Mk.Muted, fontSize = 12.sp) }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Hud("How many picks at most", size = 10.sp)
+            Row(Modifier.padding(vertical = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(1, 3, 5, 8, 10).forEach { n ->
+                    Chip("$n", count == n) { if (count != n) { count = n; msg = rebuilt; scope.launch { runCatching { m.setPicksLimits(maxPicks = n) }.onFailure { msg = it.message } } } }
+                }
+            }
+            Hud("Minimum score", size = 10.sp)
+            Row(Modifier.padding(vertical = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(50, 55, 60, 65, 70, 75).forEach { n ->
+                    Chip("$n+", floor == n) { if (floor != n) { floor = n; msg = rebuilt; scope.launch { runCatching { m.setPicksLimits(minScore = n) }.onFailure { msg = it.message } } } }
+                }
+            }
+            Text("Lower lets more through but weaker; higher means fewer, stronger picks (sometimes none).", color = Mk.Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(10.dp))
+            Hud("Refresh the list", size = 10.sp)
+            Row(Modifier.padding(vertical = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("hourly" to "Hourly", "4h" to "Every 4h", "daily" to "Daily", "weekly" to "Weekly").forEach { (k, l) ->
+                    Chip(l, every == k) { every = k; scope.launch { runCatching { m.setPicksInterval(k) }.onSuccess { nextAt = it.nextAt } } }
+                }
+            }
+            val next = nextAt?.let { java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date((it * 1000).toLong())) }
+            Text(listOfNotNull(st.options[every], next?.let { "next around $it" }).joinToString(" · "), color = Mk.Muted, fontSize = 12.sp)
+            if (every == "hourly" || every == "4h") Text("Hourly and 4-hourly only run on weekdays while the US market is open.", color = Mk.Muted, fontSize = 11.sp)
+        }
+        msg?.let { Text(it, color = Mk.Amber, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+    }
+}
+
+@Composable
 private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft) -> Unit) {
     val m = appContainer().markets
     val scope = rememberCoroutineScope()
@@ -875,38 +945,8 @@ private fun PicksTab(reload: Int, onTicker: (String) -> Unit, onLog: (TradeDraft
         err?.let { item { ErrorText(it) } }
         p?.let { resp ->
             val t = resp.today
+            item { PickSettingsPanel(resp.settings, scope, m) }
             item {
-                var style by remember(resp.settings.style) { mutableStateOf(resp.settings.style) }
-                var styleMsg by remember { mutableStateOf<String?>(null) }
-                Text("What kind of picks", color = Mk.Muted, fontSize = 12.sp)
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("swing" to "Swing (weeks)", "growth" to "Growth (months)", "quality" to "Long-term (years)").forEach { (k, l) ->
-                        Chip(l, style == k, Mk.Lime) {
-                            if (style != k) {
-                                style = k
-                                styleMsg = "Rebuilding the list for ${l.lowercase()}… tap ↻ at the top in a minute or two."
-                                scope.launch { runCatching { m.setPicksStyle(k) } }
-                            }
-                        }
-                    }
-                }
-                styleMsg?.let { Text(it, color = Mk.Amber, fontSize = 12.sp) }
-                Spacer(Modifier.height(6.dp))
-                var every by remember(resp.settings.interval) { mutableStateOf(resp.settings.interval) }
-                var nextAt by remember(resp.settings.nextAt) { mutableStateOf(resp.settings.nextAt) }
-                Text("Refresh the list", color = Mk.Muted, fontSize = 12.sp)
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("hourly" to "Hourly", "4h" to "Every 4h", "daily" to "Daily", "weekly" to "Weekly").forEach { (k, l) ->
-                        Chip(l, every == k, Mk.Magenta) {
-                            every = k
-                            scope.launch { runCatching { m.setPicksInterval(k) }.onSuccess { nextAt = it.nextAt } }
-                        }
-                    }
-                }
-                val desc = resp.settings.options[every]
-                val next = nextAt?.let { java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()).format(java.util.Date((it * 1000).toLong())) }
-                Text(listOfNotNull(desc, next?.let { "next around $it" }).joinToString(" · "), color = Mk.Muted, fontSize = 12.sp)
-                if (every == "hourly" || every == "4h") Text("Runs on weekdays while the US market is open; prices and signals don't change outside it.", color = Mk.Muted, fontSize = 11.sp)
                 Spacer(Modifier.height(8.dp))
                 Text(
                     when {

@@ -276,6 +276,9 @@ data class PicksSettings(
     @kotlinx.serialization.SerialName("next_at") val nextAt: Double? = null,
     val style: String = "swing",
     val styles: Map<String, String> = emptyMap(),
+    @kotlinx.serialization.SerialName("style_hints") val styleHints: Map<String, String> = emptyMap(),
+    @kotlinx.serialization.SerialName("max_picks") val maxPicks: Int = 5,
+    @kotlinx.serialization.SerialName("min_score") val minScore: Int = 60,
 )
 
 @Serializable
@@ -788,6 +791,11 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
 
     suspend fun setPicksStyle(v: String): PicksSettings =
         Http.json.decodeFromString(PicksSettings.serializer(), send("PUT", "/api/picks/settings", "{\"style\":\"$v\"}"))
+
+    suspend fun setPicksLimits(maxPicks: Int? = null, minScore: Int? = null): PicksSettings {
+        val body = listOfNotNull(maxPicks?.let { "\"max_picks\":$it" }, minScore?.let { "\"min_score\":$it" }).joinToString(",", "{", "}")
+        return Http.json.decodeFromString(PicksSettings.serializer(), send("PUT", "/api/picks/settings", body))
+    }
 
     suspend fun setPicksInterval(v: String): PicksSettings =
         Http.json.decodeFromString(PicksSettings.serializer(), send("PUT", "/api/picks/settings", "{\"interval\":\"$v\"}"))
