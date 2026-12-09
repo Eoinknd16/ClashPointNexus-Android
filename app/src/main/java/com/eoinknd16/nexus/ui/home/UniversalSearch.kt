@@ -474,6 +474,7 @@ fun UniversalSearch(runner: TileRunner, onNavigate: (String) -> Unit) {
             return
         }
         when {
+            looksLikeUrl(q) -> { haptics.click(); runner.openUrl(q.trim()); close() }
             plan != null -> { haptics.click(); plan.forEach { it.second() }; close() }
             aiOn && soundsLikeRequest(q) -> askAi()
             topApp != null && fuzzyScore(topApp.label, q) >= 600 -> { c.apps.launch(topApp); close() }
@@ -628,7 +629,8 @@ fun UniversalSearch(runner: TileRunner, onNavigate: (String) -> Unit) {
                     }
                     if (q.isNotEmpty()) {
                         Group("Web") {
-                            ResultRow(Icons.Filled.Public, "Search the web for “$q”", null) { runner.webSearch(q); close() }
+                            if (looksLikeUrl(q)) ResultRow(Icons.Filled.Public, "Go to ${q.trim()}", null) { runner.openUrl(q.trim()); close() }
+                            else ResultRow(Icons.Filled.Public, "Search the web for “$q”", null) { runner.webSearch(q); close() }
                             suggestions.forEach { s -> ResultRow(Icons.Filled.Search, s, null, accent = Nx.Muted) { runner.webSearch(s); close() } }
                         }
                     }
