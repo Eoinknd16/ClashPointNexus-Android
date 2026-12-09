@@ -1,6 +1,7 @@
 package com.eoinknd16.nexus.ui.tv
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -164,7 +165,7 @@ fun HeroBanner(items: List<CatalogItem>, onOpen: (CatalogItem) -> Unit) {
     val wide = com.eoinknd16.nexus.ui.fx.TvMode.enabled
     val ratio = if (wide) 16f / 6.5f else 4f / 5f
     Box(Modifier.fillMaxWidth().aspectRatio(ratio).padding(bottom = 4.dp).nexusPress({ onOpen(item) })) {
-        androidx.compose.animation.Crossfade(item, androidx.compose.animation.core.tween(900), label = "hero") { cur ->
+        androidx.compose.animation.Crossfade(item, animationSpec = androidx.compose.animation.core.tween(900), label = "hero") { cur ->
             Box(Modifier.fillMaxWidth().aspectRatio(ratio)) {
                 AsyncImage(if (wide) artOf(cur) else cur.poster ?: artOf(cur), cur.name, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x55000000), 0.45f to Color.Transparent, 0.8f to Nx.Void.copy(alpha = 0.85f), 1f to Nx.Void)))
