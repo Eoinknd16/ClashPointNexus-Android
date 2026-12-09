@@ -36,7 +36,9 @@ import com.eoinknd16.nexus.ui.fx.nexusPress
 import com.eoinknd16.nexus.ui.theme.Nx
 import com.eoinknd16.nexus.look.LookState
 
-val PosterShape: androidx.compose.ui.graphics.Shape get() = com.eoinknd16.nexus.ui.fx.nexusShape(0.7f)
+val PosterShape: androidx.compose.ui.graphics.Shape get() = LookState.look.tv.posterRadius.let { r ->
+    if (r >= 0f) androidx.compose.foundation.shape.RoundedCornerShape(r.dp) else com.eoinknd16.nexus.ui.fx.nexusShape(0.7f)
+}
 
 @Composable
 fun PosterCard(

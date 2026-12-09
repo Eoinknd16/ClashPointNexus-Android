@@ -928,6 +928,8 @@ data class TvStyle(
     val defaultType: String = "movie",
     /** Main Play button: start the top source immediately vs always show the source list. */
     val autoPlayTopSource: Boolean = true,
+    /** Poster corner radius in dp; -1 = follow the app's shape style. Set by media themes. */
+    val posterRadius: Float = -1f,
 )
 
 @Serializable

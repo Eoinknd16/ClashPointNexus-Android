@@ -80,6 +80,10 @@ import kotlinx.serialization.json.putJsonObject
 data class CommunityTheme(
     val folder: String, val name: String, val author: String?, val description: String?,
     val colors: Map<String, String>, val backdrop: String, val font: String?, val hero: String?, val preview: String?,
+    /** "media" (movies & shows section), "launcher" or "all". */
+    val category: String = "all",
+    /** Movies & shows layout: posterSize, posterRadius, titles, ratings. */
+    val media: JsonObject? = null,
 )
 
 object CommunityThemes {
@@ -95,6 +99,7 @@ object CommunityThemes {
                 folder = s("folder") ?: return@mapNotNull null, name = s("name") ?: s("folder")!!, author = s("author"), description = s("description"),
                 colors = (o["colors"] as? JsonObject)?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull ?: "" } ?: emptyMap(),
                 backdrop = s("backdrop") ?: "stars", font = s("font"), hero = s("hero"), preview = s("preview"),
+                category = s("category") ?: "all", media = o["media"] as? JsonObject,
             )
         }
     }
@@ -118,6 +123,15 @@ object CommunityThemes {
             }),
             fonts = t.font?.let { f -> FontChoice.entries.firstOrNull { it.label.equals(f, true) || it.name.equals(f.replace(" ", ""), true) } }
                 ?.let { l.fonts.copy(heading = it, body = it) } ?: l.fonts,
+            tv = t.media?.let { m ->
+                fun s(k: String) = (m[k] as? JsonPrimitive)?.contentOrNull
+                l.tv.copy(
+                    posterWidthDp = when (s("posterSize")) { "small" -> 96f; "large" -> 140f; "medium" -> 112f; else -> l.tv.posterWidthDp },
+                    posterRadius = s("posterRadius")?.toFloatOrNull() ?: l.tv.posterRadius,
+                    showTitles = s("titles")?.toBooleanStrictOrNull() ?: l.tv.showTitles,
+                    showRatings = s("ratings")?.toBooleanStrictOrNull() ?: l.tv.showRatings,
+                )
+            } ?: l.tv,
         )
     }
 
@@ -144,7 +158,7 @@ object CommunityThemes {
     /** GitHub's "new file" page with the theme filled in: one tap on Propose changes submits it. */
     fun submitUrl(name: String, json: String): String {
         val folder = name.trim().replace(Regex("[^A-Za-z0-9 _-]"), "").replace(' ', '-').ifBlank { "My-Theme" }
-        return "https://github.com/$REPO/new/main?filename=" + Uri.encode("$folder/theme.json") + "&value=" + Uri.encode(json)
+        return "https://github.com/$REPO/new/main/" + Uri.encode(folder) + "?filename=theme.json&value=" + Uri.encode(json)
     }
 }
 
@@ -158,6 +172,7 @@ fun CommunityThemesScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     var share by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
+    var filter by remember { mutableStateOf("media") }
     val current = LookState.look.presetName
     LaunchedEffect(attempt) { runCatching { CommunityThemes.list() }.fold({ themes = it }, { error = it.describe() }) }
 
@@ -180,7 +195,16 @@ fun CommunityThemesScreen() {
                             NexusButton("Share my look", icon = Icons.Filled.Share, accent = Nx.Magenta, filled = true) { share = true }
                         }
                     }
-                    items(list, key = { it.folder }) { t ->
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("media" to "Movies & TV", "launcher" to "Home screen", "" to "All").forEach { (k, label) ->
+                                val on = filter == k
+                                Text(label, color = if (on) Nx.Void else Nx.Text, style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Nx.Cyan else Nx.Text.copy(alpha = 0.08f)).nexusPress({ filter = k }).padding(horizontal = 14.dp, vertical = 8.dp))
+                            }
+                        }
+                    }
+                    items(list.filter { filter.isEmpty() || it.category == filter || it.category == "all" }, key = { it.folder }) { t ->
                         ThemeCard(t, t.name == current) { c.editLook("Theme") { CommunityThemes.apply(it, t) } }
                     }
                 }
