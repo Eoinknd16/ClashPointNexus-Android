@@ -94,6 +94,23 @@ object StremioAccount {
         return addons to skipped
     }
 
+    /** The account's addon collection exactly as Stremio stores it (for editing and writing back). */
+    suspend fun rawCollection(authKey: String): JsonArray {
+        val root = call(
+            "addonCollectionGet",
+            buildJsonObject { put("type", "AddonCollectionGet"); put("authKey", authKey); put("update", true) },
+        )
+        return ((root["result"] as? JsonObject)?.get("addons") as? JsonArray) ?: JsonArray(emptyList())
+    }
+
+    /** Replaces the account's addon collection (what the official apps do when you install/uninstall). */
+    suspend fun setCollection(authKey: String, addons: JsonArray) {
+        call(
+            "addonCollectionSet",
+            buildJsonObject { put("type", "AddonCollectionSet"); put("authKey", authKey); put("addons", addons) },
+        )
+    }
+
     /** [inLibrary] false = only watched ("temp") or removed: feeds Continue Watching, not the Library grid. */
     data class LibraryEntry(val item: CatalogItem, val inLibrary: Boolean, val progress: WatchProgress?)
 

@@ -30,6 +30,7 @@ class NexusApp : Application() {
             packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
         CrashReports.install(this)
         container = AppContainer(this)
+        com.eoinknd16.nexus.support.Support.start(this, container)
     }
 }
 

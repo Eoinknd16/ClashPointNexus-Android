@@ -128,6 +128,13 @@ open class MainActivity : ComponentActivity() {
                         if (nav.currentDestination?.route != Routes.MARKETS) nav.navigate(Routes.MARKETS)
                     }
                 }
+                // Remote support (Fire TV): track the screen, open what Eoin sends.
+                LaunchedEffect(Unit) {
+                    nav.addOnDestinationChangedListener { _, dest, args ->
+                        com.eoinknd16.nexus.support.Support.screen = (dest.route ?: "?") + (args?.getString("id")?.let { " $it" } ?: "")
+                    }
+                    com.eoinknd16.nexus.support.Support.navigate.collect { nav.navigate(it) }
+                }
                 LaunchedEffect(Unit) {
                     homePressed.collect {
                         nav.popBackStack(startRoute, inclusive = false)
@@ -173,6 +180,7 @@ open class MainActivity : ComponentActivity() {
                         composable(Routes.MARKETS) { com.eoinknd16.nexus.ui.markets.MarketsScreen() }
                     }
                     com.eoinknd16.nexus.ui.NightVeil()
+                    com.eoinknd16.nexus.support.SupportMessage()
                     com.eoinknd16.nexus.ui.UndoBar()
                 }
             }

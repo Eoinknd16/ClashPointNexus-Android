@@ -207,6 +207,10 @@ fun PlayerScreen() {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 val current = container.playback.request.value ?: return
+                com.eoinknd16.nexus.support.Support.report(
+                    "playback", "${current.item.name}: ${error.errorCodeName}",
+                    "Source: ${current.stream.addonName} · ${current.stream.resolution ?: ""}\nHost: ${current.stream.playableUrl?.let { runCatching { android.net.Uri.parse(it).host }.getOrNull() }}\n${error.cause?.message ?: error.message ?: ""}",
+                )
                 failedIndexes += current.streamIndex
                 val next = current.streams.indices.firstOrNull { it > current.streamIndex && it !in failedIndexes }
                 if (next != null && prefs.autoFallback) {
@@ -228,6 +232,7 @@ fun PlayerScreen() {
         player.addListener(listener)
         onDispose {
             saveProgress()
+            com.eoinknd16.nexus.support.Support.playing = null
             player.removeListener(listener)
             player.release()
         }
@@ -236,6 +241,13 @@ fun PlayerScreen() {
         while (isActive) {
             delay(10_000)
             if (player.isPlaying) saveProgress()
+            com.eoinknd16.nexus.support.Support.playing = com.eoinknd16.nexus.support.Support.Playing(
+                title = req.item.name + (req.episode?.let { " S${it.season}E${it.episode}" } ?: ""),
+                pos = player.currentPosition / 1000.0,
+                dur = player.duration.takeIf { it > 0 }?.div(1000.0) ?: 0.0,
+                source = req.stream.addonName + (req.stream.resolution?.let { " · $it" } ?: ""),
+                error = player.playerError?.errorCodeName,
+            )
         }
     }
     LifecycleStartEffect(player) {
