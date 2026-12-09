@@ -534,6 +534,13 @@ private fun ReviewPanel(symbol: String, price: Double?, currency: String?, onClo
             err != null && rv == null -> Text("Couldn't review: $err", color = Mk.Muted, fontSize = 12.sp)
         }
         rv?.let { r ->
+            r.pick?.let { pk ->
+                if (pk.score != r.score) {
+                    val at = pk.builtAt?.let { java.text.SimpleDateFormat("EEE d MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date((it * 1000).toLong())) } ?: pk.day
+                    Text("In today's picks at ${pk.score} (scored $at). It's ${r.score} now because prices and news have moved since; the list re-scores on its next run.",
+                        color = Mk.Amber, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
             if (r.signals90d == 0) Text("No politician, insider or fund trades in the last 90 days: this rests on the company itself.", color = Mk.Muted, fontSize = 12.sp)
             if (open) {
                 Spacer(Modifier.height(6.dp))

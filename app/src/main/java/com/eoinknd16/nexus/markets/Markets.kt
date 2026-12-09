@@ -204,7 +204,12 @@ data class Review(
     val breakdown: List<String> = emptyList(),
     @kotlinx.serialization.SerialName("signals_90d") val signals90d: Int = 0,
     val note: String? = null,
+    /** Set when the stock is in the current picks list: its score at the time it was picked. */
+    val pick: PickRef? = null,
 )
+
+@Serializable
+data class PickRef(val day: String? = null, val score: Int = 0, @kotlinx.serialization.SerialName("built_at") val builtAt: Double? = null)
 
 @Serializable
 data class Pick(
