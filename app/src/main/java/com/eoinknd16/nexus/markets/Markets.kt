@@ -43,6 +43,8 @@ data class MarketsPrefs(
     /** e.g. http://130.162.188.190:8787 */
     val serverUrl: String = "",
     val token: String = "",
+    /** Optional: connect to this IP for the server's host name, bypassing the phone's DNS. */
+    val serverIp: String = "",
     /** Notify about new items scoring at least this much. 0 = off. */
     val notifyMinScore: Int = 70,
     val pollMinutes: Int = 30,
@@ -549,13 +551,36 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
     private fun headers(p: MarketsPrefs) =
         if (p.token.isBlank()) emptyMap() else mapOf("Authorization" to "Bearer ${p.token.trim()}")
 
+    /**
+     * HTTP client for the NexusMarkets server. With a server IP set, the server's host name is sent
+     * straight to that IP instead of asking the phone's DNS (which can hand out a stale address, e.g. a
+     * registrar's parking page). The HTTPS certificate is still checked against the host name.
+     */
+    private fun client(p: MarketsPrefs, timeoutMs: Long): okhttp3.OkHttpClient {
+        val b = Http.client.newBuilder().callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+        val ip = p.serverIp.trim()
+        val host = runCatching { java.net.URI(base(p)).host }.getOrNull()
+        if (ip.isNotEmpty() && host != null && IP_RE.matches(ip)) {
+            b.dns(object : okhttp3.Dns {
+                override fun lookup(hostname: String): List<java.net.InetAddress> =
+                    if (hostname.equals(host, ignoreCase = true)) listOf(java.net.InetAddress.getByName(ip))
+                    else okhttp3.Dns.SYSTEM.lookup(hostname)
+            })
+        }
+        return b.build()
+    }
+
     private suspend fun get(path: String, timeoutMs: Long = 30_000): String {
         val p = prefs.get()
         check(p.ready) { "Set your NexusMarkets server in Markets settings" }
-        val text = try {
-            Http.getText(base(p) + path, headers(p), timeoutMs)
-        } catch (e: HttpException) {
-            throw IllegalStateException(if (e.code == 401) "Server rejected the token. Check it in Markets settings." else "Server error (${e.code})")
+        val text = withContext(Dispatchers.IO) {
+            val req = Request.Builder().url(base(p) + path).apply { headers(p).forEach { (k, v) -> header(k, v) } }.build()
+            client(p, timeoutMs).newCall(req).execute().use { r ->
+                if (!r.isSuccessful) throw IllegalStateException(
+                    if (r.code == 401) "Server rejected the token. Check it in Markets settings." else "Server error (${r.code})",
+                )
+                r.body?.string().orEmpty()
+            }
         }
         if (text.trimStart().startsWith("<")) {
             throw IllegalStateException("That address returned a web page, not your NexusMarkets server. Check the server address in Markets settings (and that /markets is set up on the website).")
@@ -571,7 +596,7 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
             headers(p).forEach { (k, v) -> header(k, v) }
             method(verb, rb)
         }.build()
-        Http.client.newBuilder().callTimeout(30, TimeUnit.SECONDS).build().newCall(req).execute().use { r ->
+        client(p, 30_000).newCall(req).execute().use { r ->
             val text = r.body?.string().orEmpty()
             if (!r.isSuccessful) throw IllegalStateException(
                 if (r.code == 422) "The server didn't accept that trade: check the numbers and date." else "Server error (${r.code})",
@@ -816,5 +841,6 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
 
     companion object {
         const val CHANNEL = "markets"
+        private val IP_RE = Regex("""^(\d{1,3}\.){3}\d{1,3}$""")
     }
 }

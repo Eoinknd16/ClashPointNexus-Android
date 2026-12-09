@@ -574,12 +574,13 @@ private fun SettingsDialog(prefs: MarketsPrefs, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var url by remember { mutableStateOf(prefs.serverUrl) }
     var token by remember { mutableStateOf(prefs.token) }
+    var ip by remember { mutableStateOf(prefs.serverIp) }
     var notify by remember { mutableIntStateOf(prefs.notifyMinScore) }
     var every by remember { mutableIntStateOf(prefs.pollMinutes) }
     var test by remember { mutableStateOf<String?>(null) }
     val askPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     fun save(then: () -> Unit = {}) = scope.launch {
-        m.prefs.update { it.copy(serverUrl = url.trim(), token = token.trim(), notifyMinScore = notify, pollMinutes = every) }
+        m.prefs.update { it.copy(serverUrl = url.trim(), token = token.trim(), serverIp = ip.trim(), notifyMinScore = notify, pollMinutes = every) }
         then()
     }
     AlertDialog(
@@ -590,6 +591,9 @@ private fun SettingsDialog(prefs: MarketsPrefs, onClose: () -> Unit) {
                 OutlinedTextField(url, { url = it }, label = { Text("Server address") }, placeholder = { Text("http://130.162.188.190:8787") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(token, { token = it }, label = { Text("API token") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(ip, { ip = it.trim() }, label = { Text("Server IP (optional)") }, placeholder = { Text("130.162.188.190") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Fill this in if your phone keeps landing on the wrong server (\"chain validation failed\"). Nexus then goes straight to this IP; the HTTPS certificate is still checked.", color = Nx.Muted, fontSize = 11.sp)
                 Spacer(Modifier.height(12.dp))
                 Text("Notify me about new signals scoring", color = Nx.Muted, fontSize = 13.sp)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
