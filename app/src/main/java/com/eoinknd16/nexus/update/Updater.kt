@@ -68,7 +68,8 @@ class Updater(private val context: Context) {
             )
             val root = Http.json.parseToJsonElement(raw).jsonObject
             val tag = (root["tag_name"] as? JsonPrimitive)?.contentOrNull ?: error("No release found")
-            val version = tag.removePrefix("v")
+            // "v0.2.130" (phone repo) or "firetv-v0.2.130" (NexusTV repo).
+            val version = tag.substringAfterLast("v")
             val asset = (root["assets"] as? JsonArray)?.mapNotNull { it as? JsonObject }
                 ?.firstOrNull {
                     val name = (it["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()
