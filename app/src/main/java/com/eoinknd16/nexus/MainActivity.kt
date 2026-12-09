@@ -178,6 +178,7 @@ open class MainActivity : ComponentActivity() {
                         composable(Routes.SPOTIFY) { com.eoinknd16.nexus.ui.spotify.SpotifyScreen() }
                         composable(Routes.SETUPS) { com.eoinknd16.nexus.ui.settings.SetupsScreen() }
                         composable(Routes.MARKETS) { com.eoinknd16.nexus.ui.markets.MarketsScreen() }
+                        composable(Routes.FAMILY_TVS) { com.eoinknd16.nexus.ui.settings.FamilyTvsScreen() }
                     }
                     com.eoinknd16.nexus.ui.NightVeil()
                     com.eoinknd16.nexus.support.SupportMessage()
