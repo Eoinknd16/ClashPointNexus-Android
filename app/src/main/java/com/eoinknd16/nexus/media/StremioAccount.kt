@@ -100,7 +100,7 @@ object StremioAccount {
      * Nexus devices see where you got to. Updates the existing library item, or adds a hidden
      * ("temp") one so it shows in Continue Watching without adding it to the library.
      */
-    suspend fun pushProgress(authKey: String, p: WatchProgress) {
+    suspend fun pushProgress(authKey: String, p: WatchProgress, videoIds: List<String>? = null) {
         val existing = runCatching {
             val root = call("datastoreGet", buildJsonObject {
                 put("authKey", authKey); put("collection", "libraryItem"); put("all", false)
@@ -113,16 +113,22 @@ object StremioAccount {
         fun num(k: String) = (oldState?.get(k) as? JsonPrimitive)?.doubleOrNull ?: 0.0
         val videoId = p.episodeId ?: p.id
         val sameVideo = ((oldState?.get("video_id") as? JsonPrimitive)?.contentOrNull ?: p.id) == videoId
+        // Finished (90%+): count it as watched, like the official apps (and tick the episode).
+        val finished = p.fraction >= 0.9f
+        val wasFinished = sameVideo && num("duration") > 0 && num("timeOffset") >= num("duration") * 0.9
+        val oldWatched = (oldState?.get("watched") as? JsonPrimitive)?.contentOrNull ?: ""
+        val newWatched = if (finished && p.episodeId != null && !videoIds.isNullOrEmpty())
+            WatchedBits.encode(videoIds, WatchedBits.decode(oldWatched, videoIds) + p.episodeId) else oldWatched
         val state = buildJsonObject {
             put("lastWatched", now)
             put("timeWatched", (if (sameVideo) num("timeWatched") else 0.0).toLong() + 10_000)
             put("timeOffset", (p.positionSeconds * 1000).toLong())
             put("overallTimeWatched", num("overallTimeWatched").toLong() + 10_000)
-            put("timesWatched", num("timesWatched").toLong())
+            put("timesWatched", num("timesWatched").toLong() + if (finished && !wasFinished) 1 else 0)
             put("flaggedWatched", num("flaggedWatched").toLong())
             put("duration", ((p.durationSeconds ?: 0.0) * 1000).toLong())
             put("video_id", videoId)
-            put("watched", (oldState?.get("watched") as? JsonPrimitive)?.contentOrNull ?: "")
+            put("watched", newWatched)
             put("noNotif", false)
         }
         val item = buildJsonObject {
@@ -139,6 +145,19 @@ object StremioAccount {
             put("authKey", authKey); put("collection", "libraryItem")
             putJsonArray("changes") { add(item) }
         })
+    }
+
+    /** What the account says you've finished in one title: the movie itself, or its episodes. */
+    suspend fun watched(authKey: String, id: String, videoIds: List<String>): Set<String> {
+        val root = call("datastoreGet", buildJsonObject {
+            put("authKey", authKey); put("collection", "libraryItem"); put("all", false)
+            putJsonArray("ids") { add(kotlinx.serialization.json.JsonPrimitive(id)) }
+        })
+        val st = (((root["result"] as? JsonArray)?.firstOrNull() as? JsonObject)?.get("state") as? JsonObject) ?: return emptySet()
+        fun n(k: String) = (st[k] as? JsonPrimitive)?.doubleOrNull ?: 0.0
+        val out = WatchedBits.decode((st["watched"] as? JsonPrimitive)?.contentOrNull, videoIds).toMutableSet()
+        if (videoIds.isEmpty() && (n("timesWatched") > 0 || n("flaggedWatched") > 0)) out += id
+        return out
     }
 
     /** The account's addon collection exactly as Stremio stores it (for editing and writing back). */
@@ -188,6 +207,8 @@ object StremioAccount {
             fun stateNum(k: String) = (state?.get(k) as? JsonPrimitive)?.doubleOrNull
             fun stateStr(k: String) = (state?.get(k) as? JsonPrimitive)?.contentOrNull
             val offsetMs = stateNum("timeOffset") ?: 0.0
+            // Finished movies get their tick everywhere.
+            if (type == "movie" && ((stateNum("timesWatched") ?: 0.0) > 0 || (stateNum("flaggedWatched") ?: 0.0) > 0)) Watched.mark(id)
             val durationMs = stateNum("duration")
             val videoId = stateStr("video_id")?.takeIf { it.isNotBlank() && it != id }
             val lastWatched = stateStr("lastWatched")?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
