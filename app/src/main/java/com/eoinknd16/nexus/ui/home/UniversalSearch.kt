@@ -361,7 +361,7 @@ fun UniversalSearch(runner: TileRunner, onNavigate: (String) -> Unit) {
             "wake" -> { runner.runAction(TileAction(TileAction.Kind.WakePc)); "Waking the PC" }
             "sleep" -> { runner.runAction(TileAction(TileAction.Kind.PcPower, "sleep")); "PC going to sleep" }
             "restart", "shutdown" -> { aiConfirm = action.action; "Confirm below" }
-            "open_remote" -> { onNavigate(Routes.PC); "Opened the remote" }
+            "open_remote" -> { onNavigate(Routes.TV_REMOTE); "Opened the remote" }
             "open_tv" -> { runner.runAction(TileAction(TileAction.Kind.PcScreen, "tv")); "Opened TV on the PC" }
             "quick_menu" -> { runner.runAction(TileAction(TileAction.Kind.PcNav, "quickMenu")); "Opened the quick menu" }
             else -> ""
@@ -648,7 +648,7 @@ private fun buildCommands(runner: TileRunner, nav: (String) -> Unit): List<Comma
     add(Command("Sleep PC", "suspend computer", Icons.Filled.Bedtime, act(TileAction.Kind.PcPower, "sleep")))
     add(Command("Restart PC", "reboot computer", Icons.Filled.RestartAlt, act(TileAction.Kind.PcPower, "restart")))
     add(Command("Shut down PC", "turn off power off computer", Icons.Filled.PowerSettingsNew, act(TileAction.Kind.PcPower, "shutdown")))
-    add(Command("Remote", "pc control tv", Icons.Filled.SettingsRemote) { nav(Routes.PC) })
+    add(Command("Remote", "pc control tv samsung fire", Icons.Filled.SettingsRemote) { nav(Routes.TV_REMOTE) })
     add(Command("TV · movies & shows", "films series watch", Icons.Filled.Movie) { nav(Routes.TV) })
     add(Command("Customise Nexus", "theme look colours style", Icons.Filled.Palette) { nav(Routes.CUSTOMIZE) })
     add(Command("Nexus settings", "pair stremio update", Icons.Filled.Tune) { nav(Routes.SETTINGS) })
