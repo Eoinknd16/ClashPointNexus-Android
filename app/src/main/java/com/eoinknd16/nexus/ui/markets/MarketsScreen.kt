@@ -2,6 +2,7 @@ package com.eoinknd16.nexus.ui.markets
 
 import android.Manifest
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -17,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -32,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,7 +90,6 @@ import kotlin.math.abs
 import java.util.Date
 import java.util.Locale
 
-private enum class Tab(val label: String) { Picks("Picks"), Watch("Watchlist"), Feed("Feed"), Hot("Hot"), Journal("My trades"), Learn("Learn") }
 
 const val DISCLAIMER = "Info only, not financial advice. Every trade here was disclosed after it happened, often weeks later."
 
@@ -125,16 +127,22 @@ fun MarketsScreen() {
     val c = appContainer()
     val m = c.markets
     val prefs by m.prefs.state.collectAsStateWithLifecycle()
-    var tab by remember { mutableStateOf(Tab.Picks) }
+    var section by rememberSaveable { mutableStateOf<Section?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var openTicker by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf<TradeDraft?>(null) }
     var reload by remember { mutableIntStateOf(0) }
 
+    BackHandler(enabled = section != null) { section = null }
+
     NexusBackdrop(intensity = 0.6f) {
-        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            ScreenHeader("Markets", if (prefs.ready) "politicians · insiders · funds · you" else "not set up") {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            DeckHeader(
+                hud = if (section == null) "Command deck" else "Markets",
+                title = section?.label ?: "Markets",
+                onBack = section?.let { { section = null } },
+            ) {
                 if (prefs.ready) IconBtn(Icons.Filled.Search) { showSearch = true }
                 IconBtn(Icons.Filled.Refresh) { reload++ }
                 IconBtn(Icons.Filled.Settings) { showSettings = true }
@@ -143,18 +151,16 @@ fun MarketsScreen() {
                 SetupPanel(prefs) { showSettings = true }
                 return@Column
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tab.entries.forEach { t -> Chip(t.label, tab == t) { tab = t } }
-            }
-            Spacer(Modifier.height(8.dp))
             Box(Modifier.weight(1f)) {
-                when (tab) {
-                    Tab.Picks -> PicksTab(reload, onTicker = { openTicker = it }, onLog = { draft = it })
-                    Tab.Watch -> WatchTab(reload, onTicker = { openTicker = it })
-                    Tab.Feed -> FeedTab(reload, onTicker = { openTicker = it }, onLog = { draft = TradeDraft.fromEvent(it) })
-                    Tab.Hot -> HotTab(reload, onTicker = { openTicker = it }, onLog = { draft = TradeDraft.fromEvent(it) })
-                    Tab.Journal -> JournalTab(reload, onTicker = { openTicker = it }, onEdit = { draft = it })
-                    Tab.Learn -> LearnTab(reload)
+                when (section) {
+                    null -> Dashboard(reload, onTicker = { openTicker = it }, onSection = { section = it })
+                    Section.Picks -> PicksTab(reload, onTicker = { openTicker = it }, onLog = { draft = it })
+                    Section.Watch -> WatchTab(reload, onTicker = { openTicker = it })
+                    Section.Orders -> OrdersTab(reload, onTicker = { openTicker = it })
+                    Section.Feed -> FeedTab(reload, onTicker = { openTicker = it }, onLog = { draft = TradeDraft.fromEvent(it) })
+                    Section.Hot -> HotTab(reload, onTicker = { openTicker = it }, onLog = { draft = TradeDraft.fromEvent(it) })
+                    Section.Journal -> JournalTab(reload, onTicker = { openTicker = it }, onEdit = { draft = it })
+                    Section.Learn -> LearnTab(reload)
                 }
             }
         }
@@ -164,8 +170,75 @@ fun MarketsScreen() {
     // The home block can ask for a stock page to open.
     val requested by m.openTicker.collectAsStateWithLifecycle()
     LaunchedEffect(requested) { requested?.let { openTicker = it; m.openTicker.value = null } }
-    openTicker?.let { sym -> StockPage(sym, onClose = { openTicker = null }, onLog = { draft = it }) }
-    draft?.let { d -> TradeDialog(d, onDone = { saved -> draft = null; if (saved) { reload++; tab = Tab.Journal } }) }
+    openTicker?.let { sym -> StockPage(sym, onClose = { openTicker = null; reload++ }, onLog = { draft = it }) }
+    draft?.let { d -> TradeDialog(d, onDone = { saved -> draft = null; if (saved) { reload++; section = Section.Journal } }) }
+}
+
+@Composable
+private fun DeckHeader(hud: String, title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        onBack?.let {
+            IconBtn(Icons.AutoMirrored.Filled.ArrowBack, it)
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Hud(hud)
+            Heading(title, size = 26.sp)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), content = actions)
+    }
+}
+
+/** Open and recent orders placed from Nexus, with Cancel for ones still waiting. */
+@Composable
+private fun OrdersTab(reload: Int, onTicker: (String) -> Unit) {
+    val m = appContainer().markets
+    val scope = rememberCoroutineScope()
+    var bump by remember { mutableIntStateOf(0) }
+    val (o, err, busy) = loader("orders:$reload:$bump") { m.orders() }
+    var msg by remember { mutableStateOf<String?>(null) }
+    LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (o == null && busy) item { Loading() }
+        err?.let { item { ErrorText(it) } }
+        o?.let { list ->
+            if (!list.enabled) item { Banner("Trading from Nexus is off on the server (TRADING_ENABLED in .env).", Nx.Amber) }
+            if (list.env == "demo") item { Banner("Connected to your Trading 212 practice account.", Nx.Cyan) }
+            list.error?.let { item { Banner("Couldn't read open orders from T212: $it", Nx.Danger) } }
+            msg?.let { item { Banner(it, Nx.Amber) } }
+            item { Hud("Waiting to fill · ${list.open.size}") }
+            if (list.open.isEmpty()) item { Text("No open orders.", color = Nx.Muted, fontSize = 13.sp) }
+            items(list.open, key = { "o${it.t212Id}" }) { oo ->
+                DeckPanel(Modifier.fillMaxWidth(), onClick = { onTicker(oo.ticker) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Heading("${oo.side?.lowercase()?.replaceFirstChar { it.uppercase() } ?: ""} ${oo.ticker}", size = 17.sp)
+                            Text(listOfNotNull(oo.type?.lowercase(), oo.quantity?.let { "%.3f".format(abs(it)).trimEnd('0').trimEnd('.') + " sh" },
+                                oo.limitPrice?.let { "limit ${price(it)}" }, oo.stopPrice?.let { "stop ${price(it)}" }).joinToString(" · "),
+                                color = Nx.Muted, fontSize = 12.sp)
+                        }
+                        oo.t212Id?.let { id ->
+                            NexusButton("Cancel", accent = Nx.Danger) {
+                                scope.launch { msg = runCatching { m.cancelOrder(id); "Cancel sent for ${oo.ticker}." }.getOrElse { it.message }; bump++ }
+                            }
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(6.dp)); Hud("Placed from Nexus") }
+            if (list.recent.isEmpty()) item { Text("Orders you place from a stock page show up here.", color = Nx.Muted, fontSize = 13.sp) }
+            items(list.recent, key = { "r${it.id}" }) { r ->
+                Row(Modifier.fillMaxWidth().clickable { onTicker(r.ticker) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${r.side.replaceFirstChar { it.uppercase() }} ${r.ticker} · ${r.type}", color = Nx.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date((r.createdAt * 1000).toLong())) +
+                            (r.fillPrice?.let { " · filled at ${price(it)}" } ?: ""), color = Nx.Muted, fontSize = 12.sp)
+                        r.error?.let { Text(it, color = Nx.Danger, fontSize = 12.sp) }
+                    }
+                    Text(r.status.lowercase(), color = when (r.status) { "FILLED" -> Nx.Lime; "REJECTED", "CANCELLED" -> Nx.Danger; else -> Nx.Amber }, fontSize = 12.sp)
+                }
+            }
+        }
+    }
 }
 
 // ---- small pieces ------------------------------------------------------------------------------

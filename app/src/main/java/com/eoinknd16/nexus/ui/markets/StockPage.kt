@@ -267,9 +267,20 @@ fun StockPage(symbol: String, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) 
     val uri = LocalUriHandler.current
     val (info, err, busy) = loader(symbol) { m.ticker(symbol) }
     val (co, coErr, coBusy) = loader("co:$symbol") { m.company(symbol) }
+    val todaysPicks by m.picks.collectAsStateWithLifecycle()
+    var order by remember(symbol) { mutableStateOf<OrderStart?>(null) }
+    fun startOrder(side: String) {
+        val now = info?.quote?.price ?: co?.quote?.price
+        val plan = todaysPicks?.today?.picks?.firstOrNull { it.ticker.equals(symbol, true) }?.plan
+        order = OrderStart(
+            symbol = symbol, side = side, price = now, currency = info?.quote?.currency ?: co?.quote?.currency,
+            stop = plan?.stop ?: now?.let { Math.round(it * 0.92 * 100) / 100.0 }, target = plan?.target,
+            thingsToKnow = co?.flags?.filter { it.level != "info" }?.map { it.text }.orEmpty(),
+        )
+    }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Nx.Void.copy(alpha = 0.98f)).statusBarsPadding().navigationBarsPadding()) {
-            LazyColumn(contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 104.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         co?.logo?.let { AsyncImage(it, null, Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(Color.White)); Spacer(Modifier.width(10.dp)) }
@@ -342,8 +353,20 @@ fun StockPage(symbol: String, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) 
                 info?.let { t -> activitySections(t, uri) }
                 item { Text(DISCLAIMER, color = Nx.Muted, fontSize = 11.sp) }
             }
+            // Buy / Sell, pinned above the navigation buttons.
+            val onT212 = info?.t212?.available != false && co?.t212?.available != false
+            Row(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Nx.Void, Nx.Void)))
+                    .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                BigButton("Sell", Modifier.weight(1f), enabled = onT212, color = Nx.Danger, filled = false) { startOrder("sell") }
+                BigButton(if (onT212) "Buy $symbol" else "Not on T212", Modifier.weight(2f), enabled = onT212) { startOrder("buy") }
+            }
         }
     }
+    order?.let { o -> OrderFlow(o) { order = null } }
 }
 
 private fun LazyListScope.companySections(c: CompanyInfo, uri: UriHandler) {
@@ -502,15 +525,17 @@ private fun ReviewPanel(symbol: String, price: Double?, currency: String?, onClo
     val col = rv?.let { scoreColor(it.score) } ?: Nx.Cyan
     HoloPanel(Modifier.fillMaxWidth(), accent = col) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { open = !open }) {
-            HudLabel("Nexus review", Modifier.weight(1f), color = col)
-            rv?.let { Text("${it.score}", color = col, fontSize = 28.sp, fontWeight = FontWeight.Bold) }
+            rv?.let { ScoreRing(it.score, 68.dp, 6.dp); Spacer(Modifier.width(14.dp)) }
+            Column(Modifier.weight(1f)) {
+                Hud("Nexus review", color = col)
+                rv?.let { Heading(it.verdict, size = 17.sp, weight = FontWeight.SemiBold) }
+            }
         }
         when {
             busy && rv == null -> Text("Scoring $symbol…", color = Nx.Muted, fontSize = 13.sp)
             err != null && rv == null -> Text("Couldn't review: $err", color = Nx.Muted, fontSize = 12.sp)
         }
         rv?.let { r ->
-            Text(r.verdict, color = Nx.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             if (r.signals90d == 0) Text("No politician, insider or fund trades in the last 90 days: this rests on the company itself.", color = Nx.Muted, fontSize = 12.sp)
             if (open) {
                 Spacer(Modifier.height(6.dp))
