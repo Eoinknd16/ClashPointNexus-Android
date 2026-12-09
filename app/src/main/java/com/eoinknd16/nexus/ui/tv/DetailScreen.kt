@@ -353,14 +353,11 @@ private fun EpisodeRow(ep: Episode, watched: Boolean, progress: WatchProgress?, 
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("E${ep.episode}", style = MaterialTheme.typography.labelSmall, color = Nx.Cyan)
-                airDate(ep.released)?.let { (label, future) ->
-                    Text("  ·  " + label, style = MaterialTheme.typography.labelSmall, color = if (future) Nx.Amber else Nx.Muted)
-                }
-                if (watched) Text("  ·  ✓ Watched", style = MaterialTheme.typography.labelSmall, color = Nx.Lime)
-            }
+            Text("E${ep.episode}" + if (watched) "  ✓" else "", style = MaterialTheme.typography.labelSmall, color = if (watched) Nx.Lime else Nx.Cyan, maxLines = 1)
             Text(ep.name, style = MaterialTheme.typography.titleMedium, color = Nx.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            airDate(ep.released)?.let { (label, future) ->
+                Text(label, style = MaterialTheme.typography.bodySmall, color = if (future) Nx.Amber else Nx.Muted, maxLines = 1, softWrap = false)
+            }
             ep.overview?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Nx.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
     }
