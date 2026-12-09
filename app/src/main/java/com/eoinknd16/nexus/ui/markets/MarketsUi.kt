@@ -150,10 +150,12 @@ fun Segmented(options: List<Pair<String, String>>, selected: String, modifier: M
 }
 
 /** Money with a currency symbol when we know it. */
+/** Money, always exact to the cent (never shortened to "10k"). [decimals] is kept for old callers and ignored. */
+@Suppress("UNUSED_PARAMETER")
 fun cash(v: Double?, cur: String?, decimals: Int = 2): String {
     if (v == null) return "–"
     val sym = when (cur?.uppercase()) { "EUR" -> "€"; "USD" -> "$"; "GBP" -> "£"; null -> ""; else -> "" }
-    val body = "%,.${decimals}f".format(kotlin.math.abs(v))
+    val body = "%,.2f".format(kotlin.math.abs(v))
     val sign = if (v < 0) "−" else ""
     return if (sym.isNotEmpty()) "$sign$sym$body" else "$sign$body ${cur.orEmpty()}".trim()
 }

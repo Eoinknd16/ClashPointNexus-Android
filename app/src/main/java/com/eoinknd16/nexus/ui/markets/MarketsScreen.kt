@@ -103,6 +103,8 @@ data class TradeDraft(
     val eventId: String? = null,
     val note: String = "",
     val kind: String = "paper",
+    val stop: String = "",
+    val target: String = "",
 ) {
     companion object {
         fun from(t: Trade) = TradeDraft(t.id, t.ticker, t.side, t.qty.clean(), t.price.clean(), t.currency ?: "USD",
@@ -132,6 +134,8 @@ private fun MarketsContent() {
     var openTicker by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf<TradeDraft?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    var openGroup by remember { mutableStateOf<Long?>(null) }
+    var building by remember { mutableStateOf(false) }
 
     val uiScope = rememberCoroutineScope()
     BackHandler(enabled = section != null) { section = null }
@@ -164,6 +168,11 @@ private fun MarketsContent() {
                     Section.Hot -> HotTab(reload, onTicker = { openTicker = it }, onLog = { draft = TradeDraft.fromEvent(it) })
                     Section.Journal -> JournalTab(reload, onTicker = { openTicker = it }, onEdit = { draft = it })
                     Section.Learn -> LearnTab(reload)
+                    Section.Paper -> PaperAccountTab(reload, onTicker = { openTicker = it }, onGroup = { openGroup = it })
+                    Section.Groups -> GroupsTab(reload, onOpen = { openGroup = it }, onNew = { building = true })
+                    Section.Engine -> EngineTab(reload)
+                    Section.Scorecard -> ScorecardTab(reload)
+                    Section.Risk -> RiskTab(reload)
                 }
             }
         }
@@ -173,6 +182,8 @@ private fun MarketsContent() {
     // The home block can ask for a stock page to open.
     val requested by m.openTicker.collectAsStateWithLifecycle()
     LaunchedEffect(requested) { requested?.let { openTicker = it; m.openTicker.value = null } }
+    openGroup?.let { gid -> GroupScreen(gid, onClose = { openGroup = null; reload++ }, onTicker = { openTicker = it }) }
+    if (building) GroupBuilder(onClose = { building = false }, onCreated = { id -> building = false; reload++; section = Section.Groups; openGroup = id })
     openTicker?.let { sym -> StockPage(sym, onClose = { openTicker = null; reload++ }, onLog = { draft = it }) }
     draft?.let { d -> TradeDialog(d, onDone = { saved -> draft = null; if (saved) { reload++; section = Section.Journal } }) }
 }
@@ -810,6 +821,10 @@ fun TradeDialog(start: TradeDraft, onDone: (saved: Boolean) -> Unit) {
                     }
                 }
                 if (d.eventId != null) Text("Linked to the feed item you logged it from.", color = Mk.Muted, fontSize = 11.sp)
+                if (d.side == "buy") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(d.stop, { d = d.copy(stop = it) }, label = { Text("Stop-loss (optional)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.weight(1f))
+                    OutlinedTextField(d.target, { d = d.copy(target = it) }, label = { Text("Target (optional)") }, singleLine = true, keyboardOptions = num, modifier = Modifier.weight(1f))
+                }
                 OutlinedTextField(d.note, { d = d.copy(note = it) }, label = { Text("Why / plan (optional)") }, modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp))
                 err?.let { Text(it, color = Mk.Danger, fontSize = 13.sp) }
             }
@@ -828,7 +843,8 @@ fun TradeDialog(start: TradeDraft, onDone: (saved: Boolean) -> Unit) {
                     else -> null
                 }
                 if (err != null) return@TextButton
-                val t = TradeIn(d.ticker, d.side, qty!!, price!!, d.currency, fees!!, d.date.trim(), d.signal, d.eventId, d.note.ifBlank { null }, d.kind)
+                val t = TradeIn(d.ticker, d.side, qty!!, price!!, d.currency, fees!!, d.date.trim(), d.signal, d.eventId, d.note.ifBlank { null }, d.kind,
+                    d.stop.replace(",", ".").toDoubleOrNull(), d.target.replace(",", ".").toDoubleOrNull())
                 saving = true
                 scope.launch {
                     runCatching { if (d.id == null) m.addTrade(t) else m.editTrade(d.id!!, t) }
@@ -1241,20 +1257,20 @@ private fun PortfolioPanel(kind: String, reloadKey: Int, onTicker: (String) -> U
             if (p.error == null) {
                 val cur = p.currency
                 Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp)) {
-                    Text(money(p.totalValue, cur), color = Mk.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text(cash(p.totalValue, cur), color = Mk.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(8.dp))
                     val pl = p.unrealizedPl
                     if (p.totalReturnPct != null) Text("${pct(p.totalReturnPct)} overall", color = pctColor(p.totalReturnPct), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    else if (pl != null) Text((if (pl >= 0) "+" else "") + money(pl, cur) + " open P/L", color = pctColor(pl), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    else if (pl != null) Text((if (pl >= 0) "+" else "") + cash(pl, cur) + " open P/L", color = pctColor(pl), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    Column(Modifier.weight(1f)) { Text("Cash", color = Mk.Muted, fontSize = 11.sp); Text(money(p.cash, cur), color = Mk.Text, fontSize = 14.sp) }
-                    Column(Modifier.weight(1f)) { Text("Invested", color = Mk.Muted, fontSize = 11.sp); Text(money(p.investedValue, cur), color = Mk.Text, fontSize = 14.sp) }
+                    Column(Modifier.weight(1f)) { Text("Cash", color = Mk.Muted, fontSize = 11.sp); Text(cash(p.cash, cur), color = Mk.Text, fontSize = 14.sp) }
+                    Column(Modifier.weight(1f)) { Text("Invested", color = Mk.Muted, fontSize = 11.sp); Text(cash(p.investedValue, cur), color = Mk.Text, fontSize = 14.sp) }
                     Column(Modifier.weight(1f)) {
                         Text("Open P/L", color = Mk.Muted, fontSize = 11.sp)
-                        Text(money(p.unrealizedPl, cur), color = pctColor(p.unrealizedPl), fontSize = 14.sp)
+                        Text(cash(p.unrealizedPl, cur), color = pctColor(p.unrealizedPl), fontSize = 14.sp)
                     }
-                    p.realizedPl?.let { rp -> Column(Modifier.weight(1f)) { Text("Realised", color = Mk.Muted, fontSize = 11.sp); Text(money(rp, cur), color = pctColor(rp), fontSize = 14.sp) } }
+                    p.realizedPl?.let { rp -> Column(Modifier.weight(1f)) { Text("Realised", color = Mk.Muted, fontSize = 11.sp); Text(cash(rp, cur), color = pctColor(rp), fontSize = 14.sp) } }
                 }
                 if (p.history.size >= 2) {
                     Spacer(Modifier.height(8.dp))
@@ -1274,14 +1290,14 @@ private fun PortfolioPanel(kind: String, reloadKey: Int, onTicker: (String) -> U
                                 Text("${ps.quantity?.let { "%.4f".format(it).trimEnd('0').trimEnd('.') } ?: "?"} @ ${price(ps.averagePrice)} → ${price(ps.currentPrice)} ${ps.priceCurrency.orEmpty()}", color = Mk.Muted, fontSize = 11.sp)
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(money(ps.value, cur), color = Mk.Text, fontSize = 14.sp)
+                                Text(cash(ps.value, cur), color = Mk.Text, fontSize = 14.sp)
                                 Text(pct(ps.profitLossPct), color = pctColor(ps.profitLossPct), fontSize = 12.sp)
                             }
                         }
                     }
                 }
                 if (kind == "paper") {
-                    Text("Started with ${money(p.startCash, cur)} · change", color = Mk.Muted, fontSize = 11.sp,
+                    Text("Started with ${cash(p.startCash, cur)} · change", color = Mk.Muted, fontSize = 11.sp,
                         modifier = Modifier.clickable { editStart = true }.padding(top = 4.dp))
                 }
                 p.note?.let { Text(it, color = Mk.Muted, fontSize = 10.sp) }

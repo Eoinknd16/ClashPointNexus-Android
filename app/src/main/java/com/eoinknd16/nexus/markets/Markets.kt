@@ -28,6 +28,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.add
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -148,6 +152,9 @@ data class TradeIn(
     val note: String? = null,
     /** "paper" (practice) or "real". */
     val kind: String = "paper",
+    /** Paper trades: sold automatically at these prices (when auto-sell is on). */
+    val stop: Double? = null,
+    val target: Double? = null,
 )
 
 @Serializable
@@ -206,6 +213,7 @@ data class Review(
     val note: String? = null,
     /** Set when the stock is in the current picks list: its score at the time it was picked. */
     val pick: PickRef? = null,
+    val tags: List<String> = emptyList(),
 )
 
 @Serializable
@@ -349,6 +357,9 @@ data class PortfolioPosition(
     val cost: Double? = null,
     @kotlinx.serialization.SerialName("profit_loss") val profitLoss: Double? = null,
     @kotlinx.serialization.SerialName("profit_loss_pct") val profitLossPct: Double? = null,
+    val stop: Double? = null,
+    val target: Double? = null,
+    @kotlinx.serialization.SerialName("group_id") val groupId: Long? = null,
 )
 
 @Serializable
@@ -370,7 +381,285 @@ data class Portfolio(
     val history: List<ValuePoint> = emptyList(),
     val note: String? = null,
     val error: String? = null,
+    @kotlinx.serialization.SerialName("cash_added") val cashAdded: Double? = null,
+    val settings: PaperSettings? = null,
+    val stats: PaperStats? = null,
+    val runs: List<PaperRun> = emptyList(),
 )
+
+@Serializable
+data class PaperSettings(
+    @kotlinx.serialization.SerialName("start_cash") val startCash: Double = 10000.0,
+    val currency: String = "EUR",
+    @kotlinx.serialization.SerialName("fx_fee") val fxFee: Boolean = true,
+    @kotlinx.serialization.SerialName("auto_stop") val autoStop: Boolean = true,
+    val run: Int = 1,
+    val started: String? = null,
+)
+
+@Serializable
+data class PaperStats(
+    val trades: Int = 0,
+    val closed: Int = 0,
+    val wins: Int = 0,
+    @kotlinx.serialization.SerialName("win_rate") val winRate: Int? = null,
+    @kotlinx.serialization.SerialName("max_drawdown_pct") val maxDrawdownPct: Double? = null,
+    @kotlinx.serialization.SerialName("fx_fees") val fxFees: Double? = null,
+)
+
+@Serializable
+data class PaperRun(
+    val run: Int = 0,
+    val started: String? = null,
+    val ended: String? = null,
+    @kotlinx.serialization.SerialName("start_cash") val startCash: Double? = null,
+    val currency: String? = null,
+    @kotlinx.serialization.SerialName("final_value") val finalValue: Double? = null,
+    @kotlinx.serialization.SerialName("return_pct") val returnPct: Double? = null,
+    val trades: Int? = null,
+)
+
+// ---- nightly scan ----
+@Serializable
+data class ScanLast(
+    @kotlinx.serialization.SerialName("finished_at") val finishedAt: Double? = null,
+    @kotlinx.serialization.SerialName("took_s") val tookS: Int? = null,
+    val count: Int? = null,
+    val universe: Int? = null,
+    val missing: Int? = null,
+)
+
+@Serializable
+data class ScanProgress(
+    val running: Boolean = false,
+    val stage: String? = null,
+    val done: Int = 0,
+    val total: Int = 0,
+    val cached: Int = 0,
+    @kotlinx.serialization.SerialName("eta_s") val etaS: Int? = null,
+    val forced: Boolean = false,
+    val interrupted: Boolean = false,
+)
+
+@Serializable
+data class ScanSources(
+    val finnhub: Boolean = false,
+    val sec: Boolean = false,
+    @kotlinx.serialization.SerialName("t212_instruments") val t212Instruments: Int = 0,
+    @kotlinx.serialization.SerialName("t212_trading") val t212Trading: Boolean = false,
+)
+
+@Serializable
+data class ScanStatus(
+    val last: ScanLast = ScanLast(),
+    @kotlinx.serialization.SerialName("next_at") val nextAt: Double? = null,
+    @kotlinx.serialization.SerialName("ready_by") val readyBy: String = "08:00",
+    @kotlinx.serialization.SerialName("start_hours_before") val startHoursBefore: Int = 5,
+    val progress: ScanProgress = ScanProgress(),
+    @kotlinx.serialization.SerialName("picks_progress") val picksProgress: PicksProgress = PicksProgress(),
+    val sources: ScanSources = ScanSources(),
+)
+
+// ---- scorecard ----
+@Serializable
+data class SignalScore(
+    val tag: String = "",
+    val label: String = "",
+    val n: Int = 0,
+    @kotlinx.serialization.SerialName("avg_excess") val avgExcess: Double? = null,
+    @kotlinx.serialization.SerialName("beat_pct") val beatPct: Int? = null,
+    @kotlinx.serialization.SerialName("avg_win") val avgWin: Double? = null,
+    @kotlinx.serialization.SerialName("avg_loss") val avgLoss: Double? = null,
+    val worst: Double? = null,
+    val enough: Boolean = false,
+    val style: String? = null,
+)
+
+@Serializable
+data class WeightChange(val at: Double = 0.0, val tag: String = "", val label: String = "", val from: Int = 0, val to: Int = 0, val why: String = "")
+
+@Serializable
+data class Scorecard(
+    val horizon: Int = 90,
+    val overall: SignalScore = SignalScore(),
+    val signals: List<SignalScore> = emptyList(),
+    val styles: List<SignalScore> = emptyList(),
+    val autotune: Boolean = true,
+    val weights: Map<String, Int> = emptyMap(),
+    val changes: List<WeightChange> = emptyList(),
+)
+
+// ---- risk ----
+@Serializable
+data class RiskSettings(
+    @kotlinx.serialization.SerialName("risk_pct") val riskPct: Double = 1.0,
+    @kotlinx.serialization.SerialName("max_open") val maxOpen: Int = 8,
+    @kotlinx.serialization.SerialName("max_stock_pct") val maxStockPct: Double = 15.0,
+    @kotlinx.serialization.SerialName("max_sector_pct") val maxSectorPct: Double = 30.0,
+    @kotlinx.serialization.SerialName("spec_total_pct") val specTotalPct: Double = 10.0,
+    @kotlinx.serialization.SerialName("max_order") val maxOrder: Double = 0.0,
+    @kotlinx.serialization.SerialName("always_stop") val alwaysStop: Boolean = true,
+    @kotlinx.serialization.SerialName("weather_filter") val weatherFilter: Boolean = true,
+)
+
+@Serializable
+data class Weather(
+    val state: String = "unknown",
+    val text: String = "",
+    val spy: Double? = null,
+    val ma200: Double? = null,
+    @kotlinx.serialization.SerialName("gap_pct") val gapPct: Double? = null,
+)
+
+@Serializable
+data class RiskInfo(val settings: RiskSettings = RiskSettings(), val weather: Weather = Weather())
+
+@Serializable
+data class SizeSuggestion(
+    val value: Double? = null,
+    val shares: Double? = null,
+    val currency: String? = null,
+    @kotlinx.serialization.SerialName("risk_amount") val riskAmount: Double? = null,
+    @kotlinx.serialization.SerialName("risk_pct") val riskPct: Double? = null,
+    @kotlinx.serialization.SerialName("stop_distance_pct") val stopDistancePct: Double? = null,
+    @kotlinx.serialization.SerialName("account_value") val accountValue: Double? = null,
+    val weather: Weather = Weather(),
+    val warnings: List<String> = emptyList(),
+    val notes: List<String> = emptyList(),
+    val error: String? = null,
+)
+
+// ---- groups ----
+@Serializable
+data class GroupCandidate(
+    val ticker: String,
+    val name: String? = null,
+    val score: Int = 0,
+    val price: Double? = null,
+    val reasons: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val sector: String? = null,
+    val weight: Double = 0.0,
+    val amount: Double = 0.0,
+)
+
+@Serializable
+data class GroupPreview(
+    val source: String? = null,
+    @kotlinx.serialization.SerialName("source_label") val sourceLabel: String? = null,
+    val items: List<GroupCandidate> = emptyList(),
+    val considered: Int = 0,
+    @kotlinx.serialization.SerialName("avg_score") val avgScore: Int? = null,
+    val sectors: Int = 0,
+    val amount: Double = 0.0,
+)
+
+@Serializable
+data class GroupSummary(
+    val id: Long,
+    val name: String,
+    val kind: String = "paper",
+    @kotlinx.serialization.SerialName("source_label") val sourceLabel: String? = null,
+    @kotlinx.serialization.SerialName("started_on") val startedOn: String = "",
+    val value: Double? = null,
+    @kotlinx.serialization.SerialName("return_pct") val returnPct: Double? = null,
+    @kotlinx.serialization.SerialName("spy_pct") val spyPct: Double? = null,
+    @kotlinx.serialization.SerialName("pie_id") val pieId: Long? = null,
+    val currency: String? = null,
+    val count: Int = 0,
+    val spark: List<Double> = emptyList(),
+)
+
+@Serializable
+data class GroupList(val groups: List<GroupSummary> = emptyList(), val sources: Map<String, String> = emptyMap())
+
+@Serializable
+data class GroupHolding(
+    val ticker: String,
+    val quantity: Double = 0.0,
+    val value: Double? = null,
+    val cost: Double? = null,
+    @kotlinx.serialization.SerialName("profit_loss_pct") val profitLossPct: Double? = null,
+    val price: Double? = null,
+    @kotlinx.serialization.SerialName("target_weight") val targetWeight: Double = 0.0,
+    val weight: Double = 0.0,
+)
+
+@Serializable
+data class PctPoint(val day: String, val pct: Double)
+
+@Serializable
+data class GroupAlert(val level: String = "info", val text: String = "")
+
+@Serializable
+data class GroupDetail(
+    val id: Long,
+    val name: String,
+    val kind: String = "paper",
+    @kotlinx.serialization.SerialName("source_label") val sourceLabel: String? = null,
+    @kotlinx.serialization.SerialName("started_on") val startedOn: String = "",
+    val value: Double? = null,
+    val cost: Double? = null,
+    val currency: String? = null,
+    @kotlinx.serialization.SerialName("return_pct") val returnPct: Double? = null,
+    @kotlinx.serialization.SerialName("spy_pct") val spyPct: Double? = null,
+    val holdings: List<GroupHolding> = emptyList(),
+    @kotlinx.serialization.SerialName("drift_pct") val driftPct: Double = 0.0,
+    val history: List<PctPoint> = emptyList(),
+    val spy: List<PctPoint> = emptyList(),
+    val alerts: List<GroupAlert> = emptyList(),
+    @kotlinx.serialization.SerialName("pie_id") val pieId: Long? = null,
+    val targets: Map<String, Double> = emptyMap(),
+)
+
+@Serializable
+data class PlannedOrder(
+    val ticker: String,
+    val side: String,
+    val shares: Double = 0.0,
+    val amount: Double = 0.0,
+    val price: Double? = null,
+    val currency: String? = null,
+)
+
+@Serializable
+data class GroupPlan(
+    @kotlinx.serialization.SerialName("group_id") val groupId: Long = 0,
+    val kind: String = "paper",
+    val action: String = "add",
+    val orders: List<PlannedOrder> = emptyList(),
+    val currency: String? = null,
+)
+
+@Serializable
+data class GroupCreated(val id: Long = 0, val plan: GroupPlan? = null, val pie: PieResult? = null)
+
+@Serializable
+data class PieResult(val ok: Boolean = false, val id: Long? = null, val note: String? = null, val error: String? = null)
+
+@Serializable
+data class BatchError(val ticker: String? = null, val error: String = "")
+
+@Serializable
+data class BatchPreview(
+    @kotlinx.serialization.SerialName("batch_id") val batchId: String = "",
+    val previews: List<OrderPreview> = emptyList(),
+    val errors: List<BatchError> = emptyList(),
+    @kotlinx.serialization.SerialName("buy_total") val buyTotal: Double = 0.0,
+    @kotlinx.serialization.SerialName("sell_total") val sellTotal: Double = 0.0,
+    val currency: String? = null,
+    val warnings: List<String> = emptyList(),
+    @kotlinx.serialization.SerialName("expires_in") val expiresIn: Int = 120,
+)
+
+@Serializable
+data class BatchResult(val sent: Int = 0, val failed: Int = 0, val results: List<BatchItemResult> = emptyList())
+
+@Serializable
+data class BatchItemResult(val ok: Boolean = false, val ticker: String = "", val error: String? = null, val status: String? = null)
+
+/** One day of prices for the full chart. */
+data class Candle(val t: Long, val open: Float, val high: Float, val low: Float, val close: Float, val volume: Float)
 
 @Serializable
 data class SearchHit(val symbol: String, val name: String? = null)
@@ -732,6 +1021,89 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
             }
             text
         }
+    }
+
+    private inline fun <reified T> dec(text: String): T = Http.json.decodeFromString(kotlinx.serialization.serializer<T>(), text)
+
+    // ---- paper account ----
+    suspend fun paperSettings(startCash: Double? = null, currency: String? = null, fxFee: Boolean? = null, autoStop: Boolean? = null): Portfolio {
+        val body = buildJsonObject {
+            startCash?.let { put("start_cash", it) }; currency?.let { put("currency", it) }
+            fxFee?.let { put("fx_fee", it) }; autoStop?.let { put("auto_stop", it) }
+        }.toString()
+        return dec(send("PUT", "/api/portfolio/paper", body))
+    }
+    suspend fun resetPaper(startCash: Double?, currency: String?): Portfolio =
+        dec(send("POST", "/api/portfolio/paper/reset", buildJsonObject { startCash?.let { put("start_cash", it) }; currency?.let { put("currency", it) } }.toString()))
+    suspend fun movePaperCash(amount: Double): Portfolio = dec(send("POST", "/api/portfolio/paper/cash", """{"amount":$amount}"""))
+
+    // ---- nightly scan, scorecard, risk ----
+    suspend fun scan(): ScanStatus = dec(get("/api/scan", 20_000))
+    suspend fun setReadyBy(hhmm: String): ScanStatus = dec(send("PUT", "/api/scan", """{"ready_by":"$hhmm"}"""))
+    suspend fun forceScan(): ScanStatus = dec(send("POST", "/api/scan/force", null))
+    suspend fun scorecard(horizon: Int): Scorecard = dec(get("/api/scorecard?horizon=$horizon", 120_000))
+    suspend fun setAutotune(on: Boolean) { send("PUT", "/api/scorecard", """{"autotune":$on}""") }
+    suspend fun risk(): RiskInfo = dec(get("/api/risk", 30_000))
+    suspend fun saveRisk(s: RiskSettings): RiskInfo = dec(send("PUT", "/api/risk", Http.json.encodeToString(RiskSettings.serializer(), s)))
+    suspend fun sizeFor(ticker: String, price: Double, stop: Double?, kind: String, style: String? = null): SizeSuggestion =
+        dec(send("POST", "/api/risk/size", buildJsonObject {
+            put("ticker", ticker); put("price", price); stop?.let { put("stop", it) }; put("kind", kind); style?.let { put("style", it) }
+        }.toString()))
+
+    // ---- groups ----
+    suspend fun groups(): GroupList = dec(get("/api/groups", 90_000))
+    suspend fun group(id: Long): GroupDetail = dec(get("/api/groups/$id", 90_000))
+    suspend fun previewGroup(source: String, n: Int, weighting: String, minScore: Int, maxPerSector: Int?, amount: Double): GroupPreview =
+        dec(send("POST", "/api/groups/preview", buildJsonObject {
+            put("source", source); put("n", n); put("weighting", weighting); put("min_score", minScore)
+            maxPerSector?.let { put("max_per_sector", it) }; put("amount", amount)
+        }.toString()))
+    suspend fun createGroup(name: String, kind: String, source: String?, items: List<GroupCandidate>, amount: Double, alsoPie: Boolean): GroupCreated =
+        dec(send("POST", "/api/groups", buildJsonObject {
+            put("name", name); put("kind", kind); source?.let { put("source", it) }; put("amount", amount); put("also_pie", alsoPie)
+            putJsonArray("items") { items.forEach { add(buildJsonObject { put("ticker", it.ticker); put("weight", it.weight) }) } }
+        }.toString()))
+    suspend fun editGroup(id: Long, name: String?, targets: Map<String, Double>?): GroupDetail =
+        dec(send("PUT", "/api/groups/$id", buildJsonObject {
+            name?.let { put("name", it) }
+            targets?.let { t -> put("targets", buildJsonObject { t.forEach { (k, v) -> put(k, v) } }) }
+        }.toString()))
+    suspend fun closeGroup(id: Long) { send("DELETE", "/api/groups/$id", null) }
+    suspend fun planGroup(id: Long, action: String, amount: Double = 0.0): GroupPlan =
+        dec(send("POST", "/api/groups/$id/plan", """{"action":"$action","amount":$amount}"""))
+    suspend fun executePaperPlan(id: Long, orders: List<PlannedOrder>): GroupDetail =
+        dec(send("POST", "/api/groups/$id/execute", buildJsonObject {
+            putJsonArray("orders") { orders.forEach { add(Http.json.encodeToJsonElement(PlannedOrder.serializer(), it)) } }
+        }.toString()))
+    suspend fun previewBatch(items: List<OrderIn>, groupId: Long?): BatchPreview =
+        dec(send("POST", "/api/orders/preview_batch", buildJsonObject {
+            putJsonArray("items") { items.forEach { add(Http.json.encodeToJsonElement(OrderIn.serializer(), it)) } }
+            groupId?.let { put("group_id", it) }
+        }.toString()))
+    suspend fun confirmBatch(batchId: String): BatchResult = dec(send("POST", "/api/orders/confirm_batch", """{"batch_id":"$batchId"}"""))
+
+    /** Daily (or 5-minute for 1D) candles from Yahoo, fetched by the phone (Yahoo blocks cloud servers). */
+    suspend fun phoneCandles(symbol: String, range: String = "5y", interval: String = "1d"): List<Candle> {
+        val sym = URLEncoder.encode(symbol.uppercase().replace('.', '-'), "UTF-8")
+        val raw = Http.getText(
+            "https://query1.finance.yahoo.com/v8/finance/chart/$sym?range=$range&interval=$interval",
+            mapOf("User-Agent" to Http.ADDON_HEADERS.getValue("User-Agent"), "Accept" to "application/json"),
+            20_000,
+        )
+        val res = (Http.json.parseToJsonElement(raw).jsonObject["chart"]?.jsonObject?.get("result") as? JsonArray)
+            ?.firstOrNull()?.jsonObject ?: return emptyList()
+        val ts = (res["timestamp"] as? JsonArray) ?: return emptyList()
+        val q = (res["indicators"]?.jsonObject?.get("quote") as? JsonArray)?.firstOrNull()?.jsonObject ?: return emptyList()
+        fun col(k: String) = q[k] as? JsonArray
+        val o = col("open"); val h = col("high"); val l = col("low"); val c = col("close"); val v = col("volume")
+        fun f(a: JsonArray?, i: Int) = (a?.getOrNull(i) as? JsonPrimitive)?.content?.toFloatOrNull()
+        val out = ArrayList<Candle>(ts.size)
+        for (i in ts.indices) {
+            val t = (ts[i] as? JsonPrimitive)?.content?.toLongOrNull() ?: continue
+            val cl = f(c, i) ?: continue
+            out += Candle(t, f(o, i) ?: cl, f(h, i) ?: cl, f(l, i) ?: cl, cl, f(v, i) ?: 0f)
+        }
+        return out
     }
 
     // ---- trading on Trading 212 ----
