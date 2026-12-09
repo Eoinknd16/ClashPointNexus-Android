@@ -114,6 +114,16 @@ fun SettingsScreen() {
                     }
                 }
 
+                if (BuildConfig.FLAVOR != "tv") Column {
+                    HudLabel("Family TVs")
+                    Spacer(Modifier.height(10.dp))
+                    HoloPanel(Modifier.fillMaxWidth(), accent = Nx.Lime) {
+                        Text("See and fix the family's Fire TV and Samsung TV apps remotely: status, problems, messages, addons, remote control.", style = MaterialTheme.typography.bodyMedium, color = Nx.Muted)
+                        Spacer(Modifier.height(12.dp))
+                        NexusButton("Open Family TVs", accent = Nx.Lime, filled = true) { nav.navigate(Routes.FAMILY_TVS) }
+                    }
+                }
+
                 Column {
                     HudLabel("Look & layout")
                     Spacer(Modifier.height(10.dp))
