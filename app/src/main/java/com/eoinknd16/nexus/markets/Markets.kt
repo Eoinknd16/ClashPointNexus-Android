@@ -282,7 +282,23 @@ data class PicksSettings(
 )
 
 @Serializable
-data class PicksResponse(val today: PicksToday = PicksToday(), val track: PickTrack = PickTrack(), val settings: PicksSettings = PicksSettings())
+data class PicksResponse(
+    val today: PicksToday = PicksToday(),
+    val track: PickTrack = PickTrack(),
+    val settings: PicksSettings = PicksSettings(),
+    val progress: PicksProgress = PicksProgress(),
+)
+
+@Serializable
+data class PicksProgress(
+    val running: Boolean = false,
+    val done: Int = 0,
+    val total: Int = 0,
+    val style: String? = null,
+    @kotlinx.serialization.SerialName("eta_s") val etaS: Int? = null,
+    @kotlinx.serialization.SerialName("finished_at") val finishedAt: Double? = null,
+    @kotlinx.serialization.SerialName("took_s") val tookS: Int? = null,
+)
 
 @Serializable
 data class WatchAlert(
@@ -783,8 +799,12 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
     suspend fun journal(kind: String? = null): JournalReport =
         Http.json.decodeFromString(JournalReport.serializer(), get("/api/journal/report" + (kind?.let { "?kind=$it" } ?: ""), 90_000))
 
-    suspend fun loadPicks(): PicksResponse {
-        val p = Http.json.decodeFromString(PicksResponse.serializer(), get("/api/picks", 90_000))
+    suspend fun picksProgress(): PicksProgress = Http.json.decodeFromString(PicksProgress.serializer(), get("/api/picks/progress", 15_000))
+    suspend fun rebuildPicks(): PicksProgress = Http.json.decodeFromString(PicksProgress.serializer(), send("POST", "/api/picks/rebuild", null))
+
+    /** [track] = include past picks' performance (slower); the dashboard leaves it out. */
+    suspend fun loadPicks(track: Boolean = true): PicksResponse {
+        val p = Http.json.decodeFromString(PicksResponse.serializer(), get("/api/picks" + (if (track) "" else "?track=false"), 90_000))
         picks.value = p
         return p
     }
