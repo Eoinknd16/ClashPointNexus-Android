@@ -46,6 +46,7 @@ object Support {
 
     // ---- Reported state ----
     @Volatile var screen: String = ""
+    @Volatile var lastInputAt: Long = 0L
     data class Playing(val title: String, val pos: Double, val dur: Double, val source: String, val error: String? = null)
     @Volatile var playing: Playing? = null
 
@@ -249,6 +250,7 @@ object Support {
             }
             put("network", network(app))
             put("foreground", activity != null)
+            put("lastInputAt", lastInputAt)
         }
     }
 
