@@ -267,7 +267,7 @@ fun FamilyTvsScreen() {
                         AlertDialog(
                             onDismissRequest = { removing = null },
                             title = { Text("Remove ${a.s("name")}?") },
-                            text = { Text(if (acct?.b("linked") == true) "Removes it from their TV and their Stremio account." else "Removes it from their TV.") },
+                            text = { Text(if (st.o("stremio")?.b("linked") == true) "Removes it from their TV and their Stremio account." else "Removes it from their TV.") },
                             confirmButton = { TextButton({ removing = null; act("Remove addon") { command(id, "removeAddon", mapOf("url" to (a.s("url") ?: ""))) } }) { Text("Remove") } },
                             dismissButton = { TextButton({ removing = null }) { Text("Cancel") } },
                         )
