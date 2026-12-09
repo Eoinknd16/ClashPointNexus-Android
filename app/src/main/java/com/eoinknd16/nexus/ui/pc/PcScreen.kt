@@ -186,6 +186,9 @@ fun PcScreen() {
     val online by vm.online.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val pcs = com.eoinknd16.nexus.link.allPcs(config, saved)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.eoinknd16.nexus.support.PairedTvs.init(ctx.applicationContext); com.eoinknd16.nexus.support.Screens.init(ctx.applicationContext) }
+    val tvs by com.eoinknd16.nexus.support.PairedTvs.list.collectAsStateWithLifecycle()
 
     LifecycleResumeEffect(Unit) {
         vm.start()
@@ -206,11 +209,12 @@ fun PcScreen() {
             if (!config.isPaired) {
                 EmptyBlock("Link your PC first", "Open Nexus on the PC → Settings › Phone Link for the pairing code.") {
                     NexusButton("Pair now", filled = true) { nav.navigate(Routes.SETTINGS) }
+                    if (tvs.isNotEmpty()) NexusButton("Control your TVs", accent = Nx.Magenta) { nav.navigate(Routes.TV_REMOTE) }
                 }
                 return@Column
             }
 
-            if (pcs.size > 1) {
+            if (pcs.size > 1 || tvs.isNotEmpty()) {
                 // One tap to switch which PC the remote controls.
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
@@ -230,6 +234,18 @@ fun PcScreen() {
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(p.displayName, style = MaterialTheme.typography.labelLarge, color = if (active) Nx.Text else Nx.Muted, maxLines = 1)
+                        }
+                    }
+                    // TVs sit in the same row: one tap hands the remote over to them.
+                    tvs.forEach { t ->
+                        Row(
+                            Modifier.nexusPress({
+                                com.eoinknd16.nexus.support.Screens.choose(com.eoinknd16.nexus.support.Screen.Tv(t))
+                                nav.navigate(Routes.TV_REMOTE) { popUpTo(Routes.PC) { inclusive = true } }
+                            }).holoPanel(Nx.Magenta.copy(alpha = 0.5f), 0f).padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("📺 " + t.name, style = MaterialTheme.typography.labelLarge, color = Nx.Muted, maxLines = 1)
                         }
                     }
                 }

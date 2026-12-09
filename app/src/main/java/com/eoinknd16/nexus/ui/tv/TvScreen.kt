@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
@@ -207,6 +208,7 @@ fun TvScreen() {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             ScreenHeader("TV", "${addons.count { "stream" in it.resources }} stream addons") {
                 HeaderIcon(if (editing) Icons.Filled.Check else Icons.Filled.Edit, if (editing) "Done" else "Edit rows", if (editing) Nx.Lime else Nx.Cyan) { editing = !editing }
+                if (!com.eoinknd16.nexus.ui.fx.TvMode.enabled) HeaderIcon(Icons.Filled.SettingsRemote, "Remote") { nav.navigate(Routes.TV_REMOTE) }
                 HeaderIcon(Icons.Filled.Search, "Search") { nav.navigate(Routes.SEARCH) }
                 HeaderIcon(Icons.Filled.Extension, "Addons") { nav.navigate(Routes.ADDONS) }
                 HeaderIcon(Icons.Filled.Settings, "Settings") { nav.navigate(Routes.SETTINGS) }
@@ -261,7 +263,8 @@ fun TvScreen() {
             val order = shown.map { it.key }
 
             LazyColumn(
-                contentPadding = PaddingValues(vertical = 12.dp),
+                // Room at the bottom for the mini player.
+                contentPadding = PaddingValues(top = 12.dp, bottom = 110.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
                 if (addons.none { "stream" in it.resources }) {

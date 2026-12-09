@@ -95,6 +95,8 @@ fun DetailScreen(type: CatalogType, id: String) {
     androidx.compose.runtime.LaunchedEffect(Unit) { com.eoinknd16.nexus.support.Screens.init(ctx.applicationContext) }
     fun castTo(screen: com.eoinknd16.nexus.support.Screen, ep: Episode?, s: StreamOption?) {
         com.eoinknd16.nexus.support.Screens.usedLast(screen)
+        // The mini player follows it from here (pause / skip without opening the remote).
+        state.meta?.let { m -> com.eoinknd16.nexus.support.CastSession.start(screen, m.item.name + (ep?.let { e -> " · S${e.season}E${e.episode}" } ?: ""), m.item.poster) }
         when (screen) {
             is com.eoinknd16.nexus.support.Screen.Tv -> vm.sendToNexusTv(screen.tv, ep, s)
             is com.eoinknd16.nexus.support.Screen.Pc -> castScope.launch { container.pc.switchTo(screen.cfg.key); vm.sendToTv(ep, s) }

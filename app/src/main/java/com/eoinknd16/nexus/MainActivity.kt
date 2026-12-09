@@ -26,6 +26,9 @@ import androidx.navigation.navArgument
 import com.eoinknd16.nexus.media.CatalogType
 import com.eoinknd16.nexus.ui.LocalNav
 import com.eoinknd16.nexus.ui.Routes
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.runtime.getValue
 import com.eoinknd16.nexus.ui.apps.AppDrawerScreen
 import com.eoinknd16.nexus.ui.home.HomeScreen
 import com.eoinknd16.nexus.ui.pc.PcScreen
@@ -188,6 +191,17 @@ open class MainActivity : ComponentActivity() {
                         composable(Routes.MARKETS) { com.eoinknd16.nexus.ui.markets.MarketsScreen() }
                         composable(Routes.FAMILY_TVS) { com.eoinknd16.nexus.ui.settings.FamilyTvsScreen() }
                         composable(Routes.TV_REMOTE) { com.eoinknd16.nexus.ui.settings.TvRemoteScreen() }
+                    }
+                    // Mini player for whatever you sent to a TV / PC, over every screen but the player and remotes.
+                    if (!com.eoinknd16.nexus.ui.fx.TvMode.enabled) {
+                        val entry by androidx.navigation.compose.currentBackStackEntryAsState(nav)
+                        val r = entry?.destination?.route
+                        if (r != Routes.PLAYER && r != Routes.TV_REMOTE && r != Routes.PC) {
+                            androidx.compose.foundation.layout.Box(
+                                androidx.compose.ui.Modifier.fillMaxSize().navigationBarsPadding(),
+                                contentAlignment = androidx.compose.ui.Alignment.BottomCenter,
+                            ) { com.eoinknd16.nexus.ui.remote.NowPlayingBar() }
+                        }
                     }
                     com.eoinknd16.nexus.ui.NightVeil()
                     com.eoinknd16.nexus.support.SupportMessage()

@@ -31,12 +31,13 @@ val SCREEN_TARGETS = listOf(
     "ask" to "Ask Nexus (AI)",
     "tv" to "TV",
     "search" to "Search movies & shows",
-    "pc" to "PC remote",
+    "pc" to "Remote (PC & TVs)",
     "spotify" to "Spotify control centre",
     "markets" to "Markets (trades & journal)",
     "setups" to "Saved setups",
     "familytvs" to "Family TVs (remote support)",
     "tvremote" to "Remote (any Nexus screen)",
+    "pcfull" to "Full PC remote",
     "apps" to "App drawer",
     "settings" to "Settings",
     "customize" to "Customise",
@@ -71,7 +72,8 @@ val PC_SCREEN_TARGETS = listOf(
 fun screenRoute(key: String): String? = when (key) {
     "tv" -> Routes.TV
     "search" -> Routes.SEARCH
-    "pc" -> Routes.PC
+    "pc" -> Routes.TV_REMOTE
+    "pcfull" -> Routes.PC
     "apps" -> Routes.APPS
     "settings" -> Routes.SETTINGS
     "customize" -> Routes.CUSTOMIZE

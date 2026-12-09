@@ -449,7 +449,7 @@ fun HomeScreen() {
     }
 
     editing?.let { e -> HomeEditorHost(e, onDismiss = { editing = null }, onEdit = { editing = it }) }
-    PcHubPanel(onOpenRemote = { nav.navigate(Routes.PC) })
+    PcHubPanel(onOpenRemote = { nav.navigate(Routes.TV_REMOTE) })
     CrashCard()
 }
 
