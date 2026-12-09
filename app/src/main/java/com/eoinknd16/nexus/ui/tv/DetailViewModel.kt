@@ -161,6 +161,23 @@ class DetailViewModel(private val c: AppContainer, val type: CatalogType, val id
         }
     }
 
+    /** Play on Nexus on a paired Samsung / Fire TV: it finds sources with its own addons, or uses this link. */
+    fun sendToNexusTv(tv: com.eoinknd16.nexus.support.PairedTv, episode: Episode?, stream: StreamOption? = null) {
+        val meta = _state.value.meta ?: return
+        flash("Sending to ${tv.name}…", busy = true)
+        viewModelScope.launch {
+            val payload = buildMap {
+                put("type", type.name); put("id", meta.item.id)
+                episode?.let { put("videoId", it.id) }
+                (stream?.source as? StreamSource.Direct)?.takeIf { it.headers.isEmpty() }?.let { put("url", it.url) }
+            }
+            runCatching { com.eoinknd16.nexus.support.PairedTvs.send(tv, "playTitle", payload) }.fold(
+                onSuccess = { flash("Sent to ${tv.name}: it starts in a few seconds") },
+                onFailure = { flash(it.message ?: "Couldn't reach ${tv.name}") },
+            )
+        }
+    }
+
     private fun flash(message: String, busy: Boolean = false) {
         _state.update { it.copy(message = message, busy = busy) }
         if (!busy) viewModelScope.launch {

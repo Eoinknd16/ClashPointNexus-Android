@@ -70,6 +70,7 @@ object Routes {
     const val SETUPS = "setups"
     const val MARKETS = "markets"
     const val FAMILY_TVS = "familytvs"
+    const val TV_REMOTE = "tvremote"
 
     fun detail(type: String, id: String) = "detail/$type/${android.net.Uri.encode(id)}"
 }

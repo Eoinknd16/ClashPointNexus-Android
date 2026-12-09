@@ -31,6 +31,7 @@ class NexusApp : Application() {
         CrashReports.install(this)
         container = AppContainer(this)
         com.eoinknd16.nexus.support.Support.start(this, container)
+        com.eoinknd16.nexus.support.PairedTvs.init(this)
     }
 }
 

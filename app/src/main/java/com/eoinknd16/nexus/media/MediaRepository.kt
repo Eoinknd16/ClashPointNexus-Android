@@ -333,7 +333,20 @@ class MediaRepository(
 
     fun progressFor(type: CatalogType, id: String): WatchProgress? = progressStore.value[key(type, id)]
 
-    suspend fun saveProgress(entry: WatchProgress) = progressStore.update { it + (key(entry.type, entry.id) to entry) }
+    private val lastPush = HashMap<String, Long>()
+
+    /** Saves locally, and (every 30s per title, or when it finishes) to the Stremio account too. */
+    suspend fun saveProgress(entry: WatchProgress, force: Boolean = false) {
+        progressStore.update { it + (key(entry.type, entry.id) to entry) }
+        val acct = accountStore.get()
+        if (!acct.isLinked) return
+        val k = key(entry.type, entry.id)
+        val now = System.currentTimeMillis()
+        if (!force && now - (lastPush[k] ?: 0L) < 30_000) return
+        lastPush[k] = now
+        runCatching { StremioAccount.pushProgress(acct.authKey, entry) }
+            .onFailure { com.eoinknd16.nexus.support.Support.report("stremio", "Couldn't save progress to Stremio: ${it.message}") }
+    }
 
     suspend fun clearProgress(type: CatalogType, id: String) = progressStore.update { it - key(type, id) }
 
