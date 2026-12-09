@@ -978,7 +978,26 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
         return b.build()
     }
 
-    private suspend fun get(path: String, timeoutMs: Long = 30_000): String {
+    /** Recent responses, so a page opened just after it was prefetched (or visited) shows at once. */
+    private val memo = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
+
+    private suspend fun get(path: String, timeoutMs: Long = 30_000, reuseMs: Long = 0): String {
+        if (reuseMs > 0) memo[path]?.let { (at, text) -> if (System.currentTimeMillis() - at < reuseMs) return text }
+        val text = fetch(path, timeoutMs)
+        memo[path] = System.currentTimeMillis() to text
+        return text
+    }
+
+    /** Loads today's picks' and the watchlist's stock pages in the background so they open instantly. */
+    fun prefetch(symbols: List<String>) {
+        scope.launch(Dispatchers.IO) {
+            symbols.distinct().take(10).forEach { s ->
+                runCatching { review(s) }; runCatching { company(s) }; runCatching { ticker(s) }
+            }
+        }
+    }
+
+    private suspend fun fetch(path: String, timeoutMs: Long): String {
         val p = prefs.get()
         check(p.ready) { "Set your NexusMarkets server in Markets settings" }
         val text = withContext(Dispatchers.IO) {
@@ -1132,10 +1151,10 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
     }
 
     suspend fun ticker(symbol: String): TickerInfo =
-        Http.json.decodeFromString(TickerInfo.serializer(), get("/api/ticker/" + URLEncoder.encode(symbol.uppercase(), "UTF-8"), 60_000))
+        Http.json.decodeFromString(TickerInfo.serializer(), get("/api/ticker/" + URLEncoder.encode(symbol.uppercase(), "UTF-8"), 60_000, reuseMs = 5 * 60_000))
 
     suspend fun company(symbol: String): CompanyInfo =
-        Http.json.decodeFromString(CompanyInfo.serializer(), get("/api/company/" + URLEncoder.encode(symbol.uppercase(), "UTF-8"), 90_000))
+        Http.json.decodeFromString(CompanyInfo.serializer(), get("/api/company/" + URLEncoder.encode(symbol.uppercase(), "UTF-8"), 90_000, reuseMs = 10 * 60_000))
 
     suspend fun loadQuotes(symbols: List<String>, holdings: Boolean, watch: Boolean = false): List<WatchQuote> {
         val q = "/api/quotes?symbols=" + URLEncoder.encode(symbols.joinToString(","), "UTF-8") + "&holdings=$holdings&watch=$watch"
@@ -1224,7 +1243,7 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
 
     /** Reuses the review from the latest picks run (instant); [fresh] re-scores with the latest prices and news. */
     suspend fun review(symbol: String, fresh: Boolean = false): Review =
-        Http.json.decodeFromString(Review.serializer(), get("/api/review/" + URLEncoder.encode(symbol.uppercase(), "UTF-8") + (if (fresh) "?fresh=true" else ""), 90_000))
+        Http.json.decodeFromString(Review.serializer(), get("/api/review/" + URLEncoder.encode(symbol.uppercase(), "UTF-8") + (if (fresh) "?fresh=true" else ""), 90_000, reuseMs = if (fresh) 0 else 10 * 60_000))
 
     suspend fun search(q: String): List<SearchHit> =
         Http.json.decodeFromString(SearchResults.serializer(), get("/api/search?q=" + URLEncoder.encode(q, "UTF-8"))).results
