@@ -323,7 +323,8 @@ private fun rememberBackdropTime(): Double {
     // Double: a Float that has run for days can no longer add a frame's worth of time (the sky freezes).
     var time by remember { mutableDoubleStateOf(12.0) }
     LaunchedEffect(b.animated, b.fps, b.speed) {
-        if (!b.animated) return@LaunchedEffect
+        // Fire TV: a still sky. Redrawing the whole screen behind moving rows is what makes sticks stutter.
+        if (!b.animated || TvMode.enabled) return@LaunchedEffect
         // 0 = every display frame (60/90/120Hz...), otherwise a cap.
         // TV boxes: 30fps is plenty for a slow drift and keeps the stick cool.
         val fps = if (b.fps <= 0 && TvMode.enabled) 30 else b.fps
