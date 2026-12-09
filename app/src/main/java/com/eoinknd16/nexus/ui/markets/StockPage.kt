@@ -28,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,10 +61,6 @@ import com.eoinknd16.nexus.markets.CompanyInfo
 import com.eoinknd16.nexus.markets.MarketEvent
 import com.eoinknd16.nexus.markets.TickerInfo
 import com.eoinknd16.nexus.ui.appContainer
-import com.eoinknd16.nexus.ui.fx.HoloPanel
-import com.eoinknd16.nexus.ui.fx.HudLabel
-import com.eoinknd16.nexus.ui.fx.NexusButton
-import com.eoinknd16.nexus.ui.theme.Nx
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
@@ -94,10 +91,10 @@ fun price(v: Double?): String = when {
 }
 
 fun levelColor(level: String): Color = when (level) {
-    "warn" -> Nx.Danger
-    "watch" -> Nx.Amber
-    "good" -> Nx.Lime
-    else -> Nx.Cyan
+    "warn" -> Mk.Danger
+    "watch" -> Mk.Amber
+    "good" -> Mk.Lime
+    else -> Mk.Cyan
 }
 
 // ---- interactive price chart -------------------------------------------------------------------------
@@ -116,8 +113,8 @@ fun PriceChart(points: List<Pair<String, Float>>, markers: List<ChartMarker>, cu
     var scrub by remember { mutableStateOf<Int?>(null) }
     if (points.size < 10) {
         val last = points.lastOrNull()
-        if (last != null) Text(price(last.second.toDouble()) + " " + (currency ?: ""), color = Nx.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-        Text("Loading price history…", color = Nx.Muted, fontSize = 13.sp)
+        if (last != null) Text(price(last.second.toDouble()) + " " + (currency ?: ""), color = Mk.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        Text("Loading price history…", color = Mk.Muted, fontSize = 13.sp)
         return
     }
     val last = LocalDate.parse(points.last().first)
@@ -129,15 +126,15 @@ fun PriceChart(points: List<Pair<String, Float>>, markers: List<ChartMarker>, cu
     val first = pts.first().second
     val shown = scrub?.coerceIn(0, pts.lastIndex)?.let { pts[it] } ?: pts.last()
     val change = (shown.second / first - 1) * 100
-    val col = if (pts.last().second >= first) Nx.Lime else Nx.Danger
+    val col = if (pts.last().second >= first) Mk.Lime else Mk.Danger
 
     Column {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(price(shown.second.toDouble()) + " " + (currency ?: ""), color = Nx.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(price(shown.second.toDouble()) + " " + (currency ?: ""), color = Mk.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.width(8.dp))
             Text(pct(change.toDouble()), color = pctColor(change.toDouble()), fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(6.dp))
-            Text(if (scrub != null) shown.first else "over $range", color = Nx.Muted, fontSize = 12.sp)
+            Text(if (scrub != null) shown.first else "over $range", color = Mk.Muted, fontSize = 12.sp)
         }
         Spacer(Modifier.height(8.dp))
         val markerIdx = remember(pts, markers) {
@@ -178,16 +175,16 @@ fun PriceChart(points: List<Pair<String, Float>>, markers: List<ChartMarker>, cu
             }
             drawPath(fill, Brush.verticalGradient(listOf(col.copy(alpha = 0.28f), Color.Transparent)))
             // Starting price, dashed.
-            drawLine(Nx.Muted.copy(alpha = 0.5f), Offset(0f, y(first)), Offset(size.width, y(first)), 1.dp.toPx(),
+            drawLine(Mk.Muted.copy(alpha = 0.5f), Offset(0f, y(first)), Offset(size.width, y(first)), 1.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
             drawPath(line, col, style = Stroke(2.dp.toPx()))
             markerIdx.forEach { (i, buy) ->
-                val c = if (buy) Nx.Lime else Nx.Danger
-                drawCircle(Nx.Void, 5.dp.toPx(), Offset(x(i), y(pts[i].second)))
+                val c = if (buy) Mk.Lime else Mk.Danger
+                drawCircle(Mk.Void, 5.dp.toPx(), Offset(x(i), y(pts[i].second)))
                 drawCircle(c, 3.5.dp.toPx(), Offset(x(i), y(pts[i].second)))
             }
             scrub?.coerceIn(0, pts.lastIndex)?.let { i ->
-                drawLine(Nx.Text.copy(alpha = 0.6f), Offset(x(i), 0f), Offset(x(i), size.height), 1.dp.toPx())
+                drawLine(Mk.Text.copy(alpha = 0.6f), Offset(x(i), 0f), Offset(x(i), size.height), 1.dp.toPx())
                 drawCircle(col, 5.dp.toPx(), Offset(x(i), y(pts[i].second)))
             }
         }
@@ -195,17 +192,17 @@ fun PriceChart(points: List<Pair<String, Float>>, markers: List<ChartMarker>, cu
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             RANGES.forEach { (r, _) -> Chip(r, range == r) { range = r; scrub = null } }
         }
-        if (markerIdx.isNotEmpty()) Text("● dots: disclosed buys (green) and sells (red) by politicians, insiders and funds", color = Nx.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+        if (markerIdx.isNotEmpty()) Text("● dots: disclosed buys (green) and sells (red) by politicians, insiders and funds", color = Mk.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
 // ---- small blocks ------------------------------------------------------------------------------------
 
 @Composable
-private fun Stat(label: String, value: String, modifier: Modifier = Modifier, color: Color = Nx.Text) {
+private fun Stat(label: String, value: String, modifier: Modifier = Modifier, color: Color = Mk.Text) {
     Column(modifier.padding(vertical = 5.dp)) {
-        Text(label, color = Nx.Muted, fontSize = 11.sp)
-        Text(value, color = if (color == Color.Unspecified) Nx.Text else color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = Mk.Muted, fontSize = 11.sp)
+        Text(value, color = if (color == Color.Unspecified) Mk.Text else color, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -222,15 +219,15 @@ private fun t(label: String, value: String, color: Color = Color.Unspecified) = 
 private fun RangeBar(low: Double, high: Double, now: Double) {
     val f = if (high > low) ((now - low) / (high - low)).toFloat().coerceIn(0f, 1f) else 0.5f
     Column(Modifier.padding(vertical = 6.dp)) {
-        Text("52-week range", color = Nx.Muted, fontSize = 11.sp)
-        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Nx.Line)) {
-            Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Brush.horizontalGradient(listOf(Nx.Danger.copy(alpha = 0.6f), Nx.Lime.copy(alpha = 0.8f)))))
+        Text("52-week range", color = Mk.Muted, fontSize = 11.sp)
+        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Mk.Line)) {
+            Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Brush.horizontalGradient(listOf(Mk.Danger.copy(alpha = 0.6f), Mk.Lime.copy(alpha = 0.8f)))))
         }
         Row(Modifier.fillMaxWidth()) {
-            Text(price(low), color = Nx.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-            Text("now ${price(now)}", color = Nx.Text, fontSize = 12.sp)
+            Text(price(low), color = Mk.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Text("now ${price(now)}", color = Mk.Text, fontSize = 12.sp)
             Spacer(Modifier.weight(1f))
-            Text(price(high), color = Nx.Muted, fontSize = 12.sp)
+            Text(price(high), color = Mk.Muted, fontSize = 12.sp)
         }
     }
 }
@@ -241,20 +238,20 @@ private fun QuarterBars(rows: List<com.eoinknd16.nexus.markets.QuarterRow>) {
     if (revs.size < 2) return
     val max = revs.maxOrNull() ?: return
     Column(Modifier.padding(top = 8.dp)) {
-        Text("Revenue by quarter (bar) · profit or loss (dot)", color = Nx.Muted, fontSize = 11.sp)
+        Text("Revenue by quarter (bar) · profit or loss (dot)", color = Mk.Muted, fontSize = 11.sp)
         Spacer(Modifier.height(6.dp))
         Canvas(Modifier.fillMaxWidth().height(70.dp)) {
             val n = rows.size
             val w = size.width / n
             rows.forEachIndexed { i, r ->
                 val h = ((r.revenue ?: 0.0) / max).toFloat() * size.height * 0.85f
-                drawRect(Nx.Cyan.copy(alpha = 0.55f), topLeft = Offset(i * w + w * 0.15f, size.height - h), size = androidx.compose.ui.geometry.Size(w * 0.7f, h))
-                r.netIncome?.let { ni -> drawCircle(if (ni >= 0) Nx.Lime else Nx.Danger, 3.dp.toPx(), Offset(i * w + w / 2, size.height - h - 6.dp.toPx())) }
+                drawRect(Mk.Cyan.copy(alpha = 0.55f), topLeft = Offset(i * w + w * 0.15f, size.height - h), size = androidx.compose.ui.geometry.Size(w * 0.7f, h))
+                r.netIncome?.let { ni -> drawCircle(if (ni >= 0) Mk.Lime else Mk.Danger, 3.dp.toPx(), Offset(i * w + w / 2, size.height - h - 6.dp.toPx())) }
             }
         }
         Row(Modifier.fillMaxWidth()) {
-            Text(rows.first().q.removePrefix("CY"), color = Nx.Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
-            Text(rows.last().q.removePrefix("CY"), color = Nx.Muted, fontSize = 10.sp)
+            Text(rows.first().q.removePrefix("CY"), color = Mk.Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+            Text(rows.last().q.removePrefix("CY"), color = Mk.Muted, fontSize = 10.sp)
         }
     }
 }
@@ -278,20 +275,21 @@ fun StockPage(symbol: String, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) 
             thingsToKnow = co?.flags?.filter { it.level != "info" }?.map { it.text }.orEmpty(),
         )
     }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(Nx.Void.copy(alpha = 0.98f)).statusBarsPadding().navigationBarsPadding()) {
+    androidx.activity.compose.BackHandler(enabled = order == null) { onClose() }
+    MarketsBackdrop {
+        Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             LazyColumn(contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 104.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        co?.logo?.let { AsyncImage(it, null, Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(Color.White)); Spacer(Modifier.width(10.dp)) }
+                        IconBtn(Icons.AutoMirrored.Filled.ArrowBack) { onClose() }
+                        Spacer(Modifier.width(12.dp))
+                        co?.logo?.let { AsyncImage(it, null, Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(Color.White)); Spacer(Modifier.width(10.dp)) }
                         Column(Modifier.weight(1f)) {
-                            Text(symbol, color = Nx.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                            Heading(symbol, size = 26.sp)
                             val sub = listOfNotNull(co?.name ?: info?.quote?.name, co?.exchange).joinToString(" · ")
-                            if (sub.isNotBlank()) Text(sub, color = Nx.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (sub.isNotBlank()) Text(sub, color = Mk.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         WatchButton(symbol)
-                        Spacer(Modifier.width(8.dp))
-                        IconBtn(Icons.Filled.Close) { onClose() }
                     }
                 }
                 item { ReviewPanel(symbol, info?.quote?.price, info?.quote?.currency, onClose, onLog) }
@@ -336,32 +334,32 @@ fun StockPage(symbol: String, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) 
                             PriceChart(pts, markers, t.quote?.currency)
                             Spacer(Modifier.height(10.dp))
                             when {
-                                t.t212 == null -> Text("Add a T212 key on the server to see if it's on Trading 212.", color = Nx.Muted, fontSize = 12.sp)
-                                t.t212.available -> Text("On Trading 212 as ${t.t212.ticker}", color = Nx.Lime, fontSize = 13.sp)
-                                else -> Text("Not found on Trading 212", color = Nx.Amber, fontSize = 13.sp)
+                                t.t212 == null -> Text("Add a T212 key on the server to see if it's on Trading 212.", color = Mk.Muted, fontSize = 12.sp)
+                                t.t212.available -> Text("On Trading 212 as ${t.t212.ticker}", color = Mk.Lime, fontSize = 13.sp)
+                                else -> Text("Not found on Trading 212", color = Mk.Amber, fontSize = 13.sp)
                             }
                             Spacer(Modifier.height(8.dp))
-                            NexusButton("Log a trade in $symbol", accent = Nx.Lime) {
+                            NexusButton("Log a trade in $symbol", accent = Mk.Lime) {
                                 onClose(); onLog(TradeDraft(ticker = symbol, price = now?.toString().orEmpty(), currency = t.quote?.currency ?: "USD"))
                             }
                         }
                     }
                 }
-                if (coBusy && co == null) item { Text("Loading company details…", color = Nx.Muted, fontSize = 13.sp) }
-                coErr?.let { item { Text("Company details: $it", color = Nx.Muted, fontSize = 12.sp) } }
+                if (coBusy && co == null) item { Text("Loading company details…", color = Mk.Muted, fontSize = 13.sp) }
+                coErr?.let { item { Text("Company details: $it", color = Mk.Muted, fontSize = 12.sp) } }
                 co?.let { companySections(it, uri) }
                 info?.let { t -> activitySections(t, uri) }
-                item { Text(DISCLAIMER, color = Nx.Muted, fontSize = 11.sp) }
+                item { Text(DISCLAIMER, color = Mk.Muted, fontSize = 11.sp) }
             }
             // Buy / Sell, pinned above the navigation buttons.
             val onT212 = info?.t212?.available != false && co?.t212?.available != false
             Row(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Nx.Void, Nx.Void)))
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Mk.Void, Mk.Void)))
                     .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                BigButton("Sell", Modifier.weight(1f), enabled = onT212, color = Nx.Danger, filled = false) { startOrder("sell") }
+                BigButton("Sell", Modifier.weight(1f), enabled = onT212, color = Mk.Danger, filled = false) { startOrder("sell") }
                 BigButton(if (onT212) "Buy $symbol" else "Not on T212", Modifier.weight(2f), enabled = onT212) { startOrder("buy") }
             }
         }
@@ -371,14 +369,14 @@ fun StockPage(symbol: String, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) 
 
 private fun LazyListScope.companySections(c: CompanyInfo, uri: UriHandler) {
     if (c.flags.isNotEmpty()) item {
-        HoloPanel(Modifier.fillMaxWidth(), accent = if (c.flags.any { it.level == "warn" }) Nx.Danger else Nx.Amber) {
-            HudLabel("Things to know before trading", color = if (c.flags.any { it.level == "warn" }) Nx.Danger else Nx.Amber)
+        HoloPanel(Modifier.fillMaxWidth(), accent = if (c.flags.any { it.level == "warn" }) Mk.Danger else Mk.Amber) {
+            HudLabel("Things to know before trading", color = if (c.flags.any { it.level == "warn" }) Mk.Danger else Mk.Amber)
             Spacer(Modifier.height(6.dp))
             c.flags.forEach { f ->
                 Row(Modifier.padding(vertical = 3.dp)) {
                     Box(Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(levelColor(f.level)))
                     Spacer(Modifier.width(10.dp))
-                    Text(f.text, color = Nx.Text, fontSize = 14.sp)
+                    Text(f.text, color = Mk.Text, fontSize = 14.sp)
                 }
             }
         }
@@ -392,7 +390,7 @@ private fun LazyListScope.companySections(c: CompanyInfo, uri: UriHandler) {
             StatRow(
                 t("Revenue (12m)", money(f?.revenueTtm)),
                 t("Growth y/y", pct(f?.revenueGrowth), pctColor(f?.revenueGrowth)),
-                t("Profit (12m)", money(f?.netIncomeTtm), if ((f?.netIncomeTtm ?: 0.0) < 0) Nx.Danger else Color.Unspecified),
+                t("Profit (12m)", money(f?.netIncomeTtm), if ((f?.netIncomeTtm ?: 0.0) < 0) Mk.Danger else Color.Unspecified),
             )
             StatRow(t("Margin", f?.margin?.let { "%.1f%%".format(it) } ?: "–"), t("Cash", money(f?.cash)), t("Long-term debt", money(f?.debt)))
             StatRow(
@@ -409,7 +407,7 @@ private fun LazyListScope.companySections(c: CompanyInfo, uri: UriHandler) {
                 StatRow(t("YTD", pct(s.ytd), pctColor(s.ytd)), t("1 year", pct(s.y1), pctColor(s.y1)), t("vs S&P 1y", pct(s.vsSpy1y), pctColor(s.vsSpy1y)))
             }
             f?.quarters?.let { QuarterBars(it) }
-            if (!c.finnhub) Text("Add a free Finnhub key on the server for confirmed earnings dates, analyst ratings, dividends and logos.", color = Nx.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+            if (!c.finnhub) Text("Add a free Finnhub key on the server for confirmed earnings dates, analyst ratings, dividends and logos.", color = Mk.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
         }
     }
     if (c.earnings?.date != null || c.analysts != null) item {
@@ -419,17 +417,17 @@ private fun LazyListScope.companySections(c: CompanyInfo, uri: UriHandler) {
             if (e?.date != null) {
                 val est = e.epsEstimate?.let { " · EPS forecast %.2f".format(it) } ?: ""
                 val time = when (e.time) { "bmo" -> " · before the open"; "amc" -> " · after the close"; else -> "" }
-                Text("Next results: ${e.date}${if (e.confirmed) "" else " (estimate)"}$time$est", color = Nx.Text, fontSize = 14.sp)
+                Text("Next results: ${e.date}${if (e.confirmed) "" else " (estimate)"}$time$est", color = Mk.Text, fontSize = 14.sp)
             }
             c.analysts?.takeIf { it.total > 0 }?.let { a ->
                 Spacer(Modifier.height(8.dp))
-                Text("Analysts (${a.period ?: "latest"})", color = Nx.Muted, fontSize = 12.sp)
+                Text("Analysts (${a.period ?: "latest"})", color = Mk.Muted, fontSize = 12.sp)
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(10.dp).clip(RoundedCornerShape(5.dp))) {
-                    if (a.buy > 0) Box(Modifier.weight(a.buy.toFloat()).fillMaxHeight().background(Nx.Lime))
-                    if (a.hold > 0) Box(Modifier.weight(a.hold.toFloat()).fillMaxHeight().background(Nx.Amber))
-                    if (a.sell > 0) Box(Modifier.weight(a.sell.toFloat()).fillMaxHeight().background(Nx.Danger))
+                    if (a.buy > 0) Box(Modifier.weight(a.buy.toFloat()).fillMaxHeight().background(Mk.Lime))
+                    if (a.hold > 0) Box(Modifier.weight(a.hold.toFloat()).fillMaxHeight().background(Mk.Amber))
+                    if (a.sell > 0) Box(Modifier.weight(a.sell.toFloat()).fillMaxHeight().background(Mk.Danger))
                 }
-                Text("${a.buy} buy · ${a.hold} hold · ${a.sell} sell", color = Nx.Text, fontSize = 13.sp)
+                Text("${a.buy} buy · ${a.hold} hold · ${a.sell} sell", color = Mk.Text, fontSize = 13.sp)
             }
         }
     }
@@ -437,18 +435,18 @@ private fun LazyListScope.companySections(c: CompanyInfo, uri: UriHandler) {
         HoloPanel(Modifier.fillMaxWidth()) {
             HudLabel("About")
             val meta = listOfNotNull(c.industry, c.country).joinToString(" · ")
-            if (meta.isNotBlank()) Text(meta, color = Nx.Cyan, fontSize = 13.sp)
+            if (meta.isNotBlank()) Text(meta, color = Mk.Cyan, fontSize = 13.sp)
             val ab = c.about
             val abText = ab?.text
             if (ab != null && abText != null) {
                 var more by remember { mutableStateOf(false) }
-                Text(abText, color = Nx.Text, fontSize = 14.sp, maxLines = if (more) 40 else 5, overflow = TextOverflow.Ellipsis,
+                Text(abText, color = Mk.Text, fontSize = 14.sp, maxLines = if (more) 40 else 5, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp).clickable { more = !more })
-                Text("From Wikipedia", color = Nx.Muted, fontSize = 11.sp, modifier = Modifier.clickable { ab.url?.let { u -> runCatching { uri.openUri(u) } } })
+                Text("From Wikipedia", color = Mk.Muted, fontSize = 11.sp, modifier = Modifier.clickable { ab.url?.let { u -> runCatching { uri.openUri(u) } } })
             }
             c.website?.let { w ->
                 val url = if (w.startsWith("http")) w else "https://$w"
-                Text(w.removePrefix("https://").removePrefix("http://"), color = Nx.Cyan, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp).clickable { runCatching { uri.openUri(url) } })
+                Text(w.removePrefix("https://").removePrefix("http://"), color = Mk.Cyan, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp).clickable { runCatching { uri.openUri(url) } })
             }
         }
     }
@@ -460,8 +458,8 @@ private fun LazyListScope.companySections(c: CompanyInfo, uri: UriHandler) {
                     Box(Modifier.padding(top = 6.dp).size(7.dp).clip(CircleShape).background(levelColor(f.level)))
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(f.what, color = Nx.Text, fontSize = 14.sp)
-                        Text("${f.filed} · ${f.form}", color = Nx.Muted, fontSize = 11.sp)
+                        Text(f.what, color = Mk.Text, fontSize = 14.sp)
+                        Text("${f.filed} · ${f.form}", color = Mk.Muted, fontSize = 11.sp)
                     }
                 }
             }
@@ -478,8 +476,8 @@ private fun LazyListScope.activitySections(t: TickerInfo, uri: UriHandler) {
         item { HudLabel("Headlines") }
         items(t.news) { n ->
             Column(Modifier.fillMaxWidth().clickable { n.url?.let { runCatching { uri.openUri(it) } } }.padding(vertical = 4.dp)) {
-                Text(n.title.orEmpty(), color = Nx.Text, fontSize = 14.sp)
-                Text(listOfNotNull(n.source, n.published?.take(10)).joinToString(" · "), color = Nx.Muted, fontSize = 11.sp)
+                Text(n.title.orEmpty(), color = Mk.Text, fontSize = 14.sp)
+                Text(listOfNotNull(n.source, n.published?.take(10)).joinToString(" · "), color = Mk.Muted, fontSize = 11.sp)
             }
         }
     }
@@ -490,9 +488,9 @@ private fun TradeLine(e: MarketEvent, uri: UriHandler) {
     Column(Modifier.fillMaxWidth().clickable { e.url?.let { runCatching { uri.openUri(it) } } }.padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ScorePill(e.score); Spacer(Modifier.width(8.dp))
-            Text(e.title, color = Nx.Text, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(e.title, color = Mk.Text, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Text(listOfNotNull(e.disclosedOn?.let { "disclosed $it" }, e.sinceDisclosed?.changePct?.let { "${pct(it)} since" }).joinToString(" · "), color = Nx.Muted, fontSize = 12.sp)
+        Text(listOfNotNull(e.disclosedOn?.let { "disclosed $it" }, e.sinceDisclosed?.changePct?.let { "${pct(it)} since" }).joinToString(" · "), color = Mk.Muted, fontSize = 12.sp)
     }
 }
 
@@ -500,7 +498,7 @@ private fun TradeLine(e: MarketEvent, uri: UriHandler) {
 @Composable
 fun MiniSpark(values: List<Double>, modifier: Modifier = Modifier) {
     if (values.size < 2) return
-    val col = if (values.last() >= values.first()) Nx.Lime else Nx.Danger
+    val col = if (values.last() >= values.first()) Mk.Lime else Mk.Danger
     Canvas(modifier) {
         val min = values.min(); val max = values.max(); val span = (max - min).takeIf { it > 0 } ?: 1.0
         val p = Path()
@@ -522,7 +520,7 @@ private fun ReviewPanel(symbol: String, price: Double?, currency: String?, onClo
     val (rv, err, busy) = loader("review:$symbol") { m.review(symbol) }
     var skipped by remember(symbol) { mutableStateOf<String?>(null) }
     var open by remember(symbol) { mutableStateOf(true) }
-    val col = rv?.let { scoreColor(it.score) } ?: Nx.Cyan
+    val col = rv?.let { scoreColor(it.score) } ?: Mk.Cyan
     HoloPanel(Modifier.fillMaxWidth(), accent = col) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { open = !open }) {
             rv?.let { ScoreRing(it.score, 68.dp, 6.dp); Spacer(Modifier.width(14.dp)) }
@@ -532,25 +530,25 @@ private fun ReviewPanel(symbol: String, price: Double?, currency: String?, onClo
             }
         }
         when {
-            busy && rv == null -> Text("Scoring $symbol…", color = Nx.Muted, fontSize = 13.sp)
-            err != null && rv == null -> Text("Couldn't review: $err", color = Nx.Muted, fontSize = 12.sp)
+            busy && rv == null -> Text("Scoring $symbol…", color = Mk.Muted, fontSize = 13.sp)
+            err != null && rv == null -> Text("Couldn't review: $err", color = Mk.Muted, fontSize = 12.sp)
         }
         rv?.let { r ->
-            if (r.signals90d == 0) Text("No politician, insider or fund trades in the last 90 days: this rests on the company itself.", color = Nx.Muted, fontSize = 12.sp)
+            if (r.signals90d == 0) Text("No politician, insider or fund trades in the last 90 days: this rests on the company itself.", color = Mk.Muted, fontSize = 12.sp)
             if (open) {
                 Spacer(Modifier.height(6.dp))
                 r.breakdown.forEach { line ->
                     val neg = line.startsWith("−") || line.startsWith("-")
-                    Text(line, color = if (neg) Nx.Danger.copy(alpha = 0.9f) else Nx.Text, fontSize = 13.sp, modifier = Modifier.padding(vertical = 1.dp))
+                    Text(line, color = if (neg) Mk.Danger.copy(alpha = 0.9f) else Mk.Text, fontSize = 13.sp, modifier = Modifier.padding(vertical = 1.dp))
                 }
-                r.note?.let { Text(it, color = Nx.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
+                r.note?.let { Text(it, color = Mk.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NexusButton("Paper trade", accent = Nx.Magenta) {
+                NexusButton("Paper trade", accent = Mk.Magenta) {
                     onClose(); onLog(TradeDraft(ticker = symbol, price = price?.toString().orEmpty(), currency = currency ?: "USD", kind = "paper", note = "Nexus review ${r.score}: ${r.verdict}"))
                 }
-                NexusButton(skipped ?: "Would skip", accent = Nx.Amber, enabled = skipped == null) {
+                NexusButton(skipped ?: "Would skip", accent = Mk.Amber, enabled = skipped == null) {
                     skipped = "Saving…"
                     scope.launch {
                         skipped = runCatching { m.addSkip(com.eoinknd16.nexus.markets.SkipIn(symbol, price, null, r.score, r.verdict)); "Skipped ✓" }.getOrElse { "Failed" }
@@ -571,7 +569,7 @@ private fun WatchButton(symbol: String) {
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (watched.isEmpty()) runCatching { m.watchlist() } }
     val on = symbol.uppercase() in watched
-    NexusButton(if (busy) "…" else if (on) "Watching ✓" else "Watch", accent = if (on) Nx.Lime else Nx.Cyan, enabled = !busy) {
+    NexusButton(if (busy) "…" else if (on) "Watching ✓" else "Watch", accent = if (on) Mk.Lime else Mk.Cyan, enabled = !busy) {
         busy = true
         scope.launch { runCatching { if (on) m.removeWatch(symbol) else m.addWatch(symbol) }; busy = false }
     }

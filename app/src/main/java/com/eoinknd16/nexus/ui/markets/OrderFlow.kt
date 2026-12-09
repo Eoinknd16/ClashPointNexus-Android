@@ -44,14 +44,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.eoinknd16.nexus.markets.OrderIn
 import com.eoinknd16.nexus.markets.OrderPreview
 import com.eoinknd16.nexus.markets.OrderResult
 import com.eoinknd16.nexus.markets.OrdersStatus
 import com.eoinknd16.nexus.ui.appContainer
-import com.eoinknd16.nexus.ui.theme.Nx
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -129,8 +126,11 @@ fun OrderFlow(start: OrderStart, onClose: () -> Unit) {
         }
     }
 
-    Dialog(onDismissRequest = { if (step != Step.Sending) onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(Nx.Void).statusBarsPadding().navigationBarsPadding().imePadding()) {
+    androidx.activity.compose.BackHandler {
+        when (step) { Step.Review -> { step = Step.Ticket; error = null }; Step.Sending -> Unit; else -> onClose() }
+    }
+    MarketsBackdrop {
+        Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             when (step) {
                 Step.Ticket -> Ticket(
                     start, status, statusErr, side, { side = it }, unit, { unit = it; amount = "" }, amount, { amount = it },
@@ -149,13 +149,13 @@ fun OrderFlow(start: OrderStart, onClose: () -> Unit) {
 private fun qty(q: Double): String = if (q % 1.0 == 0.0) q.toLong().toString() else "%.3f".format(q).trimEnd('0').trimEnd('.')
 
 @Composable
-private fun TopBar(hud: String, title: String, right: String?, rightColor: Color = Nx.Text, back: Boolean = false, onBack: () -> Unit) {
+private fun TopBar(hud: String, title: String, right: String?, rightColor: Color = Mk.Text, back: Boolean = false, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Nx.PanelSolid).border(1.dp, Nx.Line, RoundedCornerShape(12.dp))
+            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Mk.PanelSolid).border(1.dp, Mk.Line, RoundedCornerShape(12.dp))
                 .clickable(onClick = onBack).semantics { contentDescription = if (back) "Back" else "Close" },
             contentAlignment = Alignment.Center,
-        ) { Icon(if (back) Icons.AutoMirrored.Filled.ArrowBack else Icons.Filled.Close, null, tint = Nx.Cyan) }
+        ) { Icon(if (back) Icons.AutoMirrored.Filled.ArrowBack else Icons.Filled.Close, null, tint = Mk.Cyan) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) { Hud(hud); Heading(title, size = 22.sp) }
         right?.let { Text(it, color = rightColor, fontWeight = FontWeight.SemiBold) }
@@ -177,8 +177,8 @@ private fun Ticket(
                 "${if (side == "buy") "Buy" else "Sell"} ${s.symbol}", price(s.price), onBack = onClose)
             if (status != null && !status.enabled) Banner(
                 if (!status.hasKey) "Add your Trading 212 key on the server to trade from here."
-                else "Trading is switched off on the server. Set TRADING_ENABLED=true in its .env and restart it.", Nx.Amber)
-            statusErr?.let { Banner("Couldn't reach the server: $it", Nx.Danger) }
+                else "Trading is switched off on the server. Set TRADING_ENABLED=true in its .env and restart it.", Mk.Amber)
+            statusErr?.let { Banner("Couldn't reach the server: $it", Mk.Danger) }
 
             Segmented(listOf("buy" to "Buy", "sell" to "Sell"), side, Modifier.fillMaxWidth()) { onSide(it) }
 
@@ -191,15 +191,15 @@ private fun Ticket(
                 BasicTextField(
                     amount, { v -> onAmount(v.filter { it.isDigit() || it == '.' || it == ',' }.take(12)) },
                     singleLine = true,
-                    textStyle = TextStyle(color = Nx.Text, fontSize = 38.sp, fontWeight = FontWeight.Bold),
-                    cursorBrush = SolidColor(Nx.Cyan),
+                    textStyle = TextStyle(color = Mk.Text, fontSize = 38.sp, fontWeight = FontWeight.Bold),
+                    cursorBrush = SolidColor(Mk.Cyan),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Amount" },
                     decorationBox = { inner ->
                         Column {
-                            Box { if (amount.isEmpty()) Text(if (unit == "value") "0.00" else "0", color = Nx.Muted, fontSize = 38.sp, fontWeight = FontWeight.Bold); inner() }
+                            Box { if (amount.isEmpty()) Text(if (unit == "value") "0.00" else "0", color = Mk.Muted, fontSize = 38.sp, fontWeight = FontWeight.Bold); inner() }
                             Spacer(Modifier.height(4.dp))
-                            Box(Modifier.fillMaxWidth().height(2.dp).background(Nx.Cyan))
+                            Box(Modifier.fillMaxWidth().height(2.dp).background(Mk.Cyan))
                         }
                     },
                 )
@@ -210,7 +210,7 @@ private fun Ticket(
                     unit == "shares" -> "≈ ${cash(amt * s.price, s.currency)} at today's price"
                     else -> "Converted at today's rate; shares are rounded down"
                 }
-                Text(hint, color = Nx.Muted, fontSize = 13.sp)
+                Text(hint, color = Mk.Muted, fontSize = 13.sp)
                 if (unit == "value") {
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -235,17 +235,17 @@ private fun Ticket(
                 if (type != "market") {
                     Spacer(Modifier.height(10.dp))
                     PriceField(if (type == "limit") "Limit price" else "Stop price", limit, onLimit)
-                    Text("Stays open until it fills or you cancel it in Orders.", color = Nx.Muted, fontSize = 12.sp)
+                    Text("Stays open until it fills or you cancel it in Orders.", color = Mk.Muted, fontSize = 12.sp)
                 }
             }
 
             if (side == "buy") DeckPanel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Add a stop-loss", color = Nx.Text, fontWeight = FontWeight.SemiBold)
-                        Text("Sells automatically if it falls to this price", color = Nx.Muted, fontSize = 12.sp)
+                        Text("Add a stop-loss", color = Mk.Text, fontWeight = FontWeight.SemiBold)
+                        Text("Sells automatically if it falls to this price", color = Mk.Muted, fontSize = 12.sp)
                     }
-                    Switch(useStop, onUseStop, colors = SwitchDefaults.colors(checkedTrackColor = Nx.Cyan, checkedThumbColor = Nx.Void))
+                    Switch(useStop, onUseStop, colors = SwitchDefaults.colors(checkedTrackColor = Mk.Cyan, checkedThumbColor = Mk.Void))
                 }
                 if (useStop) {
                     Spacer(Modifier.height(8.dp))
@@ -256,17 +256,17 @@ private fun Ticket(
                         val lossPct = (1 - sl / s.price) * 100
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Tag("−%.1f%%".format(lossPct) + (if (amt != null && unit == "value") " ≈ ${cash(amt * lossPct / 100, "EUR", 0)}" else ""), Nx.Danger)
-                            s.target?.let { Tag("Target ${price(it)}", Nx.Lime) }
+                            Tag("−%.1f%%".format(lossPct) + (if (amt != null && unit == "value") " ≈ ${cash(amt * lossPct / 100, "EUR", 0)}" else ""), Mk.Danger)
+                            s.target?.let { Tag("Target ${price(it)}", Mk.Lime) }
                         }
                     }
                 }
             }
-            error?.let { Banner(it, Nx.Danger) }
+            error?.let { Banner(it, Mk.Danger) }
         }
         Spacer(Modifier.height(10.dp))
         BigButton(if (busy) "Checking…" else "Review order", enabled = !busy && status?.enabled != false, onClick = onReview)
-        Text("Nothing is sent until you confirm on the next screen.", color = Nx.Muted, fontSize = 12.sp,
+        Text("Nothing is sent until you confirm on the next screen.", color = Mk.Muted, fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
@@ -279,45 +279,45 @@ private fun Review(p: OrderPreview, at: Long, sending: Boolean, error: String?, 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             TopBar("Review before sending", "Check your order", null, back = true, onBack = onBack)
-            if (p.env == "demo") Banner("This goes to your Trading 212 practice account.", Nx.Cyan)
+            if (p.env == "demo") Banner("This goes to your Trading 212 practice account.", Mk.Cyan)
             DeckPanel(Modifier.fillMaxWidth(), strong = true, padding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
-                Line("Action", "$verb · ${p.type.replaceFirstChar { it.uppercase() }}", if (p.side == "buy") Nx.Cyan else Nx.Danger)
+                Line("Action", "$verb · ${p.type.replaceFirstChar { it.uppercase() }}", if (p.side == "buy") Mk.Cyan else Mk.Danger)
                 Line("Stock", listOfNotNull(p.ticker, p.name).joinToString(" · "))
                 Line("Shares", qty(p.quantity))
                 Line("Price now", price(p.price) + (p.currency?.let { " $it" } ?: ""))
                 p.limitPrice?.let { Line("Limit", price(it)) }
                 p.stopPrice?.let { Line("Stop", price(it)) }
                 Line("Est. total", cash(p.estValueAccount, p.accountCurrency) + (if (p.currency != p.accountCurrency) " (${cash(p.estValue, p.currency)})" else ""))
-                p.stopLoss?.let { Line("Stop-loss", price(it) + (p.maxLossAccount?.let { l -> " · max loss ≈ ${cash(l, p.accountCurrency, 0)}" } ?: ""), Nx.Danger) }
+                p.stopLoss?.let { Line("Stop-loss", price(it) + (p.maxLossAccount?.let { l -> " · max loss ≈ ${cash(l, p.accountCurrency, 0)}" } ?: ""), Mk.Danger) }
                 Line("Cash now", cash(p.cash, p.accountCurrency), last = true)
             }
-            p.warnings.forEach { Banner(it, Nx.Amber) }
+            p.warnings.forEach { Banner(it, Mk.Amber) }
             if (p.stopLoss != null) Text("The stop-loss is placed as its own order on T212 once the buy fills (if the market's shut, that's after it opens).",
-                color = Nx.Muted, fontSize = 12.sp)
-            error?.let { Banner(it, Nx.Danger) }
+                color = Mk.Muted, fontSize = 12.sp)
+            error?.let { Banner(it, Mk.Danger) }
         }
         DeckPanel(Modifier.fillMaxWidth(), strong = true) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Hud("Confirm with fingerprint or PIN", color = Nx.Cyan)
+                Hud("Confirm with fingerprint or PIN", color = Mk.Cyan)
                 Spacer(Modifier.height(8.dp))
                 Heading("$verb ${cash(p.estValueAccount, p.accountCurrency)} of ${p.ticker}", size = 22.sp)
                 Spacer(Modifier.height(14.dp))
                 val live = left > 0 && !sending
                 Box(
-                    Modifier.size(88.dp).clip(CircleShape).background(Nx.Cyan.copy(alpha = 0.12f)).border(2.dp, if (live) Nx.Cyan else Nx.Line, CircleShape)
+                    Modifier.size(88.dp).clip(CircleShape).background(Mk.Cyan.copy(alpha = 0.12f)).border(2.dp, if (live) Mk.Cyan else Mk.Line, CircleShape)
                         .clickable(enabled = live, onClick = onConfirm).semantics { contentDescription = "Confirm order with fingerprint or PIN" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (sending) CircularProgressIndicator(color = Nx.Cyan, strokeWidth = 2.dp, modifier = Modifier.size(36.dp))
-                    else Icon(Icons.Filled.Fingerprint, null, tint = if (live) Nx.Cyan else Nx.Muted, modifier = Modifier.size(48.dp))
+                    if (sending) CircularProgressIndicator(color = Mk.Cyan, strokeWidth = 2.dp, modifier = Modifier.size(36.dp))
+                    else Icon(Icons.Filled.Fingerprint, null, tint = if (live) Mk.Cyan else Mk.Muted, modifier = Modifier.size(48.dp))
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
                     when { sending -> "Sending to Trading 212…"; left > 0 -> "Tap, then use your fingerprint or PIN · ${left}s"; else -> "Review expired: go back and review again" },
-                    color = if (left > 0) Nx.Text else Nx.Amber, fontSize = 13.sp,
+                    color = if (left > 0) Mk.Text else Mk.Amber, fontSize = 13.sp,
                 )
                 Spacer(Modifier.height(12.dp))
-                Text("Cancel", color = Nx.Muted, fontWeight = FontWeight.SemiBold,
+                Text("Cancel", color = Mk.Muted, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = !sending, onClick = onBack).padding(horizontal = 24.dp, vertical = 12.dp))
             }
         }
@@ -327,16 +327,16 @@ private fun Review(p: OrderPreview, at: Long, sending: Boolean, error: String?, 
 @Composable
 private fun Done(r: OrderResult, onClose: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Filled.CheckCircle, null, tint = Nx.Lime, modifier = Modifier.size(64.dp))
+        Icon(Icons.Filled.CheckCircle, null, tint = Mk.Lime, modifier = Modifier.size(64.dp))
         Spacer(Modifier.height(16.dp))
         Heading("Order sent", size = 26.sp)
         Spacer(Modifier.height(8.dp))
         Text("${if (r.side == "buy") "Buy" else "Sell"} ${qty(r.quantity)} ${r.ticker} · T212 says ${r.status?.lowercase() ?: "received"}",
-            color = Nx.Text, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            color = Mk.Text, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(6.dp))
         Text(
             "When it fills it's logged in My trades as a real trade" + (r.stopLoss?.let { " and the stop-loss at ${price(it)} is placed." } ?: "."),
-            color = Nx.Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            color = Mk.Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         Spacer(Modifier.height(28.dp))
         BigButton("Done", onClick = onClose)
@@ -346,14 +346,14 @@ private fun Done(r: OrderResult, onClose: () -> Unit) {
 // ---- pieces ----
 
 @Composable
-private fun Line(k: String, v: String, color: Color = Nx.Text, last: Boolean = false) {
+private fun Line(k: String, v: String, color: Color = Mk.Text, last: Boolean = false) {
     Column {
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-            Text(k, color = Nx.Muted, fontSize = 14.sp, modifier = Modifier.width(100.dp))
+            Text(k, color = Mk.Muted, fontSize = 14.sp, modifier = Modifier.width(100.dp))
             Text(v, color = color, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
-        if (!last) Box(Modifier.fillMaxWidth().height(1.dp).background(Nx.Line.copy(alpha = 0.5f)))
+        if (!last) Box(Modifier.fillMaxWidth().height(1.dp).background(Mk.Line.copy(alpha = 0.5f)))
     }
 }
 
@@ -371,48 +371,48 @@ fun Banner(text: String, color: Color) {
 }
 
 @Composable
-fun BigButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = Nx.Cyan, filled: Boolean = true, onClick: () -> Unit) {
+fun BigButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = Mk.Cyan, filled: Boolean = true, onClick: () -> Unit) {
     Box(
         modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(14.dp))
             .background(if (filled) (if (enabled) color else color.copy(alpha = 0.3f)) else color.copy(alpha = 0.1f))
             .border(1.dp, color.copy(alpha = if (filled) 0f else 0.55f), RoundedCornerShape(14.dp))
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Heading(text, size = 16.sp, color = if (filled) Nx.Void else color) }
+    ) { Heading(text, size = 16.sp, color = if (filled) Mk.Void else color) }
 }
 
 @Composable
 private fun QuickBtn(label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Box(
-        modifier.height(40.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Nx.Cyan.copy(alpha = 0.1f) else Color.Transparent)
-            .border(1.dp, if (on) Nx.Cyan else Nx.Line, RoundedCornerShape(8.dp)).clickable(onClick = onClick),
+        modifier.height(40.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Mk.Cyan.copy(alpha = 0.1f) else Color.Transparent)
+            .border(1.dp, if (on) Mk.Cyan else Mk.Line, RoundedCornerShape(8.dp)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (on) Nx.Cyan else Nx.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+    ) { Text(label, color = if (on) Mk.Cyan else Mk.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 @Composable
 private fun TypeBtn(label: String, hint: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.heightIn(min = 64.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Nx.Cyan.copy(alpha = 0.08f) else Color.Transparent)
-            .border(1.dp, if (on) Nx.Cyan else Nx.Line, RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(10.dp),
+        modifier.heightIn(min = 64.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Mk.Cyan.copy(alpha = 0.08f) else Color.Transparent)
+            .border(1.dp, if (on) Mk.Cyan else Mk.Line, RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(10.dp),
     ) {
-        Text(label, color = Nx.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-        Text(hint, color = Nx.Muted, fontSize = 11.sp)
+        Text(label, color = Mk.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Text(hint, color = Mk.Muted, fontSize = 11.sp)
     }
 }
 
 @Composable
 private fun PriceField(label: String, value: String, onChange: (String) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(1.dp, Nx.Line, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(1.dp, Mk.Line, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = Nx.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        Text("$", color = Nx.Muted, fontSize = 16.sp)
+        Text(label, color = Mk.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text("$", color = Mk.Muted, fontSize = 16.sp)
         BasicTextField(
             value, { v -> onChange(v.filter { it.isDigit() || it == '.' || it == ',' }.take(10)) }, singleLine = true,
-            textStyle = TextStyle(color = Nx.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End),
-            cursorBrush = SolidColor(Nx.Cyan), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            textStyle = TextStyle(color = Mk.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.End),
+            cursorBrush = SolidColor(Mk.Cyan), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.width(110.dp).semantics { contentDescription = label },
         )
     }
