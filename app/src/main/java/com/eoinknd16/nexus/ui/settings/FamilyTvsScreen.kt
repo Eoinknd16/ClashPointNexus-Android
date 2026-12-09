@@ -151,13 +151,17 @@ fun FamilyTvsScreen() {
                 }
 
                 HudLabel("TVs")
-                if (devices.isEmpty()) Text("No TVs yet. Open Nexus on a family TV and it shows up here within a minute.", color = Nx.Muted)
+                if (devices.isEmpty()) Text("No TVs yet. Open Nexus on a family TV and it shows up here.", color = Nx.Muted)
                 devices.forEach { d ->
                     val id = d.s("id") ?: return@forEach
                     val online = d.b("online")
                     val recentError = d.a("errors").any { (it as? JsonObject)?.l("at")?.let { t -> System.currentTimeMillis() - t < 6 * 3_600_000 } == true }
                     Row(
-                        Modifier.fillMaxWidth().nexusPress({ selected = if (selected == id) null else id; prefs.edit().putString("sel", selected).apply() })
+                        Modifier.fillMaxWidth().nexusPress({
+                            selected = if (selected == id) null else id; prefs.edit().putString("sel", selected).apply()
+                            // Opening a TV asks it for a report (TVs send nothing unless asked).
+                            if (selected == id && d.b("approved")) act("Status request") { command(id, "status") }
+                        })
                             .background(if (selected == id) Nx.Cyan.copy(alpha = 0.10f) else Color.Transparent).padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -188,7 +192,8 @@ fun FamilyTvsScreen() {
                         NexusButton("Rename") { act("Rename") { update(id, buildJsonObject { put("name", name) }) } }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Info("Status", (if (d.b("online")) "Online" else "Offline") + " · last seen ${ago(d.l("lastSeen"))}")
+                    Info("Status", (if (d.b("online")) "Nexus open" else "Nexus closed") + " · last checked in ${ago(d.l("lastSeen"))}")
+                    Info("Report", if (d.l("statusAt") > 0) "from ${ago(d.l("statusAt"))}" else "none yet: tap Get status")
                     Info("App", "${d.s("platform")} · Nexus v${d.s("version") ?: "?"}")
                     st.s("model")?.let { Info("Device", it) }
                     Info("On screen", st.s("screen")?.ifBlank { null } ?: "—")
@@ -209,6 +214,7 @@ fun FamilyTvsScreen() {
                 HudLabel("Quick fixes")
                 var confirmReset by remember { mutableStateOf(false) }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NexusButton("Get status", filled = true) { act("Status request") { command(id, "status") } }
                     NexusButton("Re-sync Stremio") { act("Re-sync") { command(id, "resync") } }
                     NexusButton("Clear cache") { act("Clear cache") { command(id, "clearCache") } }
                     NexusButton("Restart app") { act("Restart") { command(id, "restart") } }
@@ -232,7 +238,7 @@ fun FamilyTvsScreen() {
 
                 HudLabel("Remote control" + if (live) " · live" else "")
                 Text(
-                    if (live) "Live: the TV checks in every 2 seconds for the next 10 minutes." else "Go live so presses arrive in about 2 seconds (the first may take up to a minute).",
+                    if (live) "Live: the TV checks in every 2 seconds for the next 10 minutes." else "Go live so presses arrive in about 2 seconds (it can take up to 2 minutes to start; Nexus must be open on the TV).",
                     color = Nx.Muted, style = MaterialTheme.typography.bodySmall,
                 )
                 NexusButton(if (live) "Stop live" else "Go live", filled = !live) { act(if (live) "Stop live" else "Live") { live(id, !live) } }
