@@ -82,6 +82,7 @@ fun DetailScreen(type: CatalogType, id: String) {
     val nav = LocalNav.current
     val state by vm.state.collectAsStateWithLifecycle()
     val progress by vm.progress.collectAsStateWithLifecycle()
+    val watchedIds by com.eoinknd16.nexus.media.Watched.ids.collectAsStateWithLifecycle()
     val inLibrary by vm.inLibrary.collectAsStateWithLifecycle()
     val pcLinked by vm.pcPaired.collectAsStateWithLifecycle()
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -113,6 +114,12 @@ fun DetailScreen(type: CatalogType, id: String) {
         nav.navigate(Routes.PLAYER)
     }
     // "Play the next episode of X" from search / Ask Nexus: start as soon as the title loads.
+    // Ticks from the Stremio account (watched on Stremio or another Nexus).
+    val watchedScope = appContainer()
+    androidx.compose.runtime.LaunchedEffect(state.meta?.item?.id) {
+        val m = state.meta ?: return@LaunchedEffect
+        watchedScope.media.syncWatched(type, id, m.episodes)
+    }
     androidx.compose.runtime.LaunchedEffect(state.meta) {
         val meta = state.meta ?: return@LaunchedEffect
         val req = AutoPlay.consume(type, id) ?: return@LaunchedEffect
@@ -176,6 +183,7 @@ fun DetailScreen(type: CatalogType, id: String) {
                         items(meta.episodes.filter { it.season == state.season }, key = { it.id }) { ep ->
                             EpisodeRow(
                                 ep = ep,
+                                watched = ep.id in watchedIds,
                                 progress = progress?.takeIf { it.episodeId == ep.id },
                                 onPlay = { if (autoPlay) vm.play(ep, startPlayer) else vm.openSources(ep) },
                                 onSources = { vm.openSources(ep) },
@@ -262,6 +270,10 @@ private fun Header(meta: com.eoinknd16.nexus.media.MetaDetail, progress: WatchPr
                     meta.runtime,
                     meta.item.imdbRating?.let { "IMDb $it" },
                 ).forEach { Text(hud(it), style = MaterialTheme.typography.labelSmall, color = Nx.Cyan) }
+                // Full release date, and a tick once you've finished it (movies).
+                if (meta.episodes.isEmpty()) airDate(meta.released)?.let { (label, future) -> Text(label.replace("Aired", "Released").replace("Airs", "Out"), style = MaterialTheme.typography.labelSmall, color = if (future) Nx.Amber else Nx.Muted) }
+                val w by com.eoinknd16.nexus.media.Watched.ids.collectAsStateWithLifecycle()
+                if (meta.episodes.isEmpty() && meta.item.id in w) Text("✓ Watched", style = MaterialTheme.typography.labelSmall, color = Nx.Lime)
             }
             Spacer(Modifier.height(6.dp))
             if (meta.item.genres.isNotEmpty()) {
@@ -328,7 +340,7 @@ private fun SeasonChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun EpisodeRow(ep: Episode, progress: WatchProgress?, onPlay: () -> Unit, onSources: () -> Unit) {
+private fun EpisodeRow(ep: Episode, watched: Boolean, progress: WatchProgress?, onPlay: () -> Unit, onSources: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
             .nexusPress(onPlay, onLongClick = onSources).holoPanel(glow = 0.05f).padding(10.dp),
@@ -336,11 +348,18 @@ private fun EpisodeRow(ep: Episode, progress: WatchProgress?, onPlay: () -> Unit
     ) {
         Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(nexusShape(0.43f)).background(Nx.Deep)) {
             AsyncImage(ep.thumbnail, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-            if (progress != null) GlowProgress(progress.fraction, Modifier.fillMaxWidth().align(Alignment.BottomCenter))
+            if (progress != null && !watched) GlowProgress(progress.fraction, Modifier.fillMaxWidth().align(Alignment.BottomCenter))
+            if (watched) WatchedTick(Modifier.align(Alignment.TopEnd).padding(4.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("E${ep.episode}", style = MaterialTheme.typography.labelSmall, color = Nx.Cyan)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("E${ep.episode}", style = MaterialTheme.typography.labelSmall, color = Nx.Cyan)
+                airDate(ep.released)?.let { (label, future) ->
+                    Text("  ·  " + label, style = MaterialTheme.typography.labelSmall, color = if (future) Nx.Amber else Nx.Muted)
+                }
+                if (watched) Text("  ·  ✓ Watched", style = MaterialTheme.typography.labelSmall, color = Nx.Lime)
+            }
             Text(ep.name, style = MaterialTheme.typography.titleMedium, color = Nx.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             ep.overview?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Nx.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
@@ -447,4 +466,22 @@ object AutoPlay {
     private var pending: Request? = null
     fun request(type: CatalogType, id: String, onTv: Boolean) { pending = Request("${type.name}:$id", onTv) }
     fun consume(type: CatalogType, id: String): Request? = pending?.takeIf { it.key == "${type.name}:$id" }?.also { pending = null }
+}
+
+
+/** "Aired 12 Mar 2024" / "Airs 3 Jan 2027" from a Stremio release date; null if there isn't one. */
+internal fun airDate(released: String?): Pair<String, Boolean>? {
+    val at = released?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() ?: runCatching { java.time.LocalDate.parse(it.take(10)).atStartOfDay(java.time.ZoneOffset.UTC).toInstant() }.getOrNull() } ?: return null
+    val date = at.atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    val text = date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy"))
+    val future = at.isAfter(java.time.Instant.now())
+    return (if (future) "Airs " else "Aired ") to future
+}
+
+@Composable
+internal fun WatchedTick(modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Nx.Lime),
+        contentAlignment = Alignment.Center,
+    ) { Icon(androidx.compose.material.icons.Icons.Filled.Check, "Watched", tint = Color(0xFF06120A), modifier = Modifier.size(16.dp)) }
 }

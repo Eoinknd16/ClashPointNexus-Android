@@ -1,5 +1,7 @@
 package com.eoinknd16.nexus.ui.tv
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,6 +65,9 @@ fun PosterCard(
                     Brush.verticalGradient(0.7f to Color.Transparent, 1f to Color(0xAA05070D)),
                 ),
             )
+            // Finished: a tick in the corner (movies; episodes show theirs in the episode list).
+            val watchedIds by com.eoinknd16.nexus.media.Watched.ids.collectAsState()
+            if (item.id in watchedIds) com.eoinknd16.nexus.ui.tv.WatchedTick(Modifier.align(Alignment.TopEnd).padding(6.dp))
             item.imdbRating?.takeIf { tv.showRatings }?.let {
                 Text(
                     "★ $it", style = MaterialTheme.typography.labelSmall, color = Nx.Amber,

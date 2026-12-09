@@ -32,6 +32,7 @@ class NexusApp : Application() {
         container = AppContainer(this)
         com.eoinknd16.nexus.support.Support.start(this, container)
         com.eoinknd16.nexus.support.PairedTvs.init(this)
+        com.eoinknd16.nexus.media.Watched.init(this)
     }
 }
 

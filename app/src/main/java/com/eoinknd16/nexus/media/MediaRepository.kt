@@ -338,14 +338,24 @@ class MediaRepository(
     /** Saves locally, and (every 30s per title, or when it finishes) to the Stremio account too. */
     suspend fun saveProgress(entry: WatchProgress, force: Boolean = false) {
         progressStore.update { it + (key(entry.type, entry.id) to entry) }
+        val finished = entry.fraction >= 0.9f
+        if (finished) Watched.mark(entry.episodeId ?: entry.id)
         val acct = accountStore.get()
         if (!acct.isLinked) return
         val k = key(entry.type, entry.id)
         val now = System.currentTimeMillis()
         if (!force && now - (lastPush[k] ?: 0L) < 30_000) return
         lastPush[k] = now
-        runCatching { StremioAccount.pushProgress(acct.authKey, entry) }
+        val videoIds = if (finished && entry.episodeId != null) runCatching { meta(entry.type, entry.id)?.episodes?.map { it.id } }.getOrNull() else null
+        runCatching { StremioAccount.pushProgress(acct.authKey, entry, videoIds) }
             .onFailure { com.eoinknd16.nexus.support.Support.report("stremio", "Couldn't save progress to Stremio: ${it.message}") }
+    }
+
+    /** Finished episodes / movie for one title, from the account (adds them to the local ticks). */
+    suspend fun syncWatched(type: CatalogType, id: String, episodes: List<Episode>) {
+        val acct = accountStore.get()
+        if (!acct.isLinked) return
+        runCatching { StremioAccount.watched(acct.authKey, id, episodes.map { it.id }) }.getOrNull()?.let { Watched.mark(it) }
     }
 
     suspend fun clearProgress(type: CatalogType, id: String) = progressStore.update { it - key(type, id) }
