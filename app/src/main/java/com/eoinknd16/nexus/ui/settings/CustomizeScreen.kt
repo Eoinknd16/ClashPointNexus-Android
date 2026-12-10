@@ -175,7 +175,11 @@ fun CustomizeScreen() {
                 val tvFlavour = com.eoinknd16.nexus.BuildConfig.FLAVOR == "tv"
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickTile("Themes", Icons.Filled.Edit, Nx.Magenta, Modifier.weight(1f)) { nav.navigate(Routes.THEMES) }
-                    if (!tvFlavour) QuickTile("Edit home", Icons.Filled.Edit, Nx.Amber, Modifier.weight(1f)) { c.homeEditRequest.value = true; nav.popBackStack(Routes.HOME, inclusive = false) }
+                    if (!tvFlavour) QuickTile("Edit home", Icons.Filled.Edit, Nx.Amber, Modifier.weight(1f)) {
+                        c.homeEditRequest.value = true
+                        // Settings may be running as its own card in Recents: then bring the home screen up.
+                        if (!nav.popBackStack(Routes.HOME, inclusive = false)) context.startActivity(android.content.Intent(context, com.eoinknd16.nexus.MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
                     if (!tvFlavour) QuickTile("Remote", Icons.Filled.Edit, Nx.Cyan, Modifier.weight(1f)) { nav.navigate(Routes.TV_REMOTE) }
                     QuickTile("Addons", Icons.Filled.Edit, Nx.Lime, Modifier.weight(1f)) { nav.navigate(Routes.ADDONS) }
                 }
