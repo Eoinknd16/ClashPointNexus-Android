@@ -69,6 +69,13 @@ object Screens {
     private fun manual(): String? = prefs?.let { p ->
         p.getString("manual", null)?.takeIf { System.currentTimeMillis() - p.getLong("manualAt", 0) < 20 * 60_000 }
     }
+    /** Best guess without asking anyone: the one picked by hand, else the last used, else the first. */
+    fun guess(c: AppContainer): Pair<List<Screen>, String?> {
+        val list = all(c)
+        val want = manual() ?: prefs?.getString("last", null)
+        val key = list.firstOrNull { it.key == want }?.key ?: list.firstOrNull()?.key
+        return list.sortedByDescending { it.key == key } to key
+    }
     fun usedLast(screen: Screen) { prefs?.edit()?.putString("last", screen.key)?.apply() }
 
     /** Ask one screen what it's doing. */

@@ -144,12 +144,19 @@ fun RemoteScreen() {
     LaunchedEffect(Unit) {
         PairedTvs.init(context.applicationContext); Screens.init(context.applicationContext); SamsungLocal.init(context.applicationContext)
     }
+    // Show the remote straight away for the screen used last; ask who's actually on while it's open.
+    val first = remember {
+        PairedTvs.init(context.applicationContext); Screens.init(context.applicationContext); SamsungLocal.init(context.applicationContext)
+        Screens.guess(c)
+    }
     val tvs by PairedTvs.list.collectAsState()
     val pcs by c.pcSaved.state.collectAsState()
     val pcActive by c.pcStore.state.collectAsState()
-    var ranked by remember { mutableStateOf<List<Pair<Screen, ScreenState>>>(emptyList()) }
-    var selectedKey by remember { mutableStateOf<String?>(null) }
-    var checking by remember { mutableStateOf(true) }
+    var ranked by remember { mutableStateOf(first.first.map { it to ScreenState(online = false) }) }
+    var probed by remember { mutableStateOf(false) }
+    var selectedKey by remember { mutableStateOf(first.second) }
+    var userPicked by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(first.first.isEmpty()) }
     var note by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val nav = LocalNav.current
@@ -158,13 +165,14 @@ fun RemoteScreen() {
     var touchpad by remember { mutableStateOf(prefs.getBoolean("touchpad", true)) }
 
     LaunchedEffect(tvs.size, pcs.pcs.size, pcActive.key) {
-        checking = true
-        ranked = Screens.ranked(c)
-        if (selectedKey == null || ranked.none { it.first.key == selectedKey }) selectedKey = ranked.firstOrNull()?.first?.key
+        if (ranked.isEmpty()) checking = true
+        val r = Screens.ranked(c)
+        ranked = r; probed = true
+        if (!userPicked || selectedKey == null || r.none { it.first.key == selectedKey }) selectedKey = r.firstOrNull()?.first?.key
         checking = false
     }
     val screen = ranked.firstOrNull { it.first.key == selectedKey }?.first
-    var state by remember(screen?.key) { mutableStateOf(ranked.firstOrNull { it.first.key == selectedKey }?.second) }
+    var state by remember(screen?.key, probed) { mutableStateOf(if (probed) ranked.firstOrNull { it.first.key == selectedKey }?.second else null) }
     var pausedLocal by remember(screen?.key) { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(screen?.key) {
         val s = screen ?: return@LaunchedEffect
@@ -253,7 +261,7 @@ fun RemoteScreen() {
                     ranked.forEach { (s, st) ->
                         ScreenChip(s.name, s.key == selectedKey, when { st.playing -> Nx.Cyan; st.online -> Nx.Lime; else -> Nx.Muted }) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            selectedKey = s.key; note = null; Screens.choose(s)
+                            selectedKey = s.key; userPicked = true; note = null; Screens.choose(s)
                         }
                     }
                 }
