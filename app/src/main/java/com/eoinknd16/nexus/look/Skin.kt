@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 enum class TvLayout(val label: String) {
     Rows("Rows of posters"),
     Hero("Big featured banner + rows"),
+    Cinema("Full-screen art, one row at a time"),
 }
 
 @Serializable
@@ -26,6 +27,8 @@ data class TvSkin(
     val showTitles: Boolean? = null,
     val showRatings: Boolean? = null,
     val showYear: Boolean? = null,
+    val cinemaCentered: Boolean? = null,
+    val cinemaRowList: Boolean? = null,
 )
 
 /**
@@ -48,6 +51,7 @@ fun TvStyle.with(s: TvSkin?): TvStyle = if (s == null) this else copy(
     layout = s.layout ?: layout, cards = s.cards ?: cards, rowTitle = s.rowTitle ?: rowTitle,
     posterWidthDp = s.posterWidthDp ?: posterWidthDp, posterRadius = s.posterRadius ?: posterRadius,
     showTitles = s.showTitles ?: showTitles, showRatings = s.showRatings ?: showRatings, showYear = s.showYear ?: showYear,
+    cinemaCentered = s.cinemaCentered ?: cinemaCentered, cinemaRowList = s.cinemaRowList ?: cinemaRowList,
 )
 
 /** [this] with [s] laid over it. */
@@ -59,5 +63,5 @@ fun Look.with(s: Skin?): Look = if (s == null) this else copy(
 /** The current look as a full theme (for sharing). */
 fun Look.toSkin(name: String) = Skin(
     name = name, palette = palette, fonts = fonts, shape = shape, backdrop = backdrop, motion = motion,
-    tv = TvSkin(tv.layout, tv.cards, tv.rowTitle, tv.posterWidthDp, tv.posterRadius, tv.showTitles, tv.showRatings, tv.showYear),
+    tv = TvSkin(tv.layout, tv.cards, tv.rowTitle, tv.posterWidthDp, tv.posterRadius, tv.showTitles, tv.showRatings, tv.showYear, tv.cinemaCentered, tv.cinemaRowList),
 )

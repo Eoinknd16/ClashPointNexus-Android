@@ -293,6 +293,17 @@ fun TvScreen() {
             val shown = if (editing) all else all.filter { it.key !in tv.hiddenRows }
             val order = shown.map { it.key }
 
+            // Cinema layout: full-screen art and one row at a time.
+            if (tv.layout == com.eoinknd16.nexus.look.TvLayout.Cinema && !editing) {
+                val cinemaRows = buildList {
+                    if (tv.showContinue && continueItems.isNotEmpty()) add(CinemaRow("Continue watching", continueItems) { item -> progress["${item.type}:${item.id}"]?.fraction })
+                    if (picks.isNotEmpty()) add(CinemaRow("Picked for you", picks) { null })
+                    shown.filter { it.items.isNotEmpty() }.forEach { r -> add(CinemaRow(r.label, r.items, vm::progressFor)) }
+                }
+                if (cinemaRows.isEmpty()) LoadingBlock("Scanning catalogs…")
+                else CinemaShell(cinemaRows, onOpen = open, onPlay = { item -> AutoPlay.request(item.type, item.id, onTv = false); open(item) })
+                return@Column
+            }
             LazyColumn(
                 // Room at the bottom for the mini player.
                 contentPadding = PaddingValues(top = 12.dp, bottom = 110.dp),
