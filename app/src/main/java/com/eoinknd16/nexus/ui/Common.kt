@@ -72,6 +72,8 @@ object Routes {
     const val FAMILY_TVS = "familytvs"
     const val TV_REMOTE = "tvremote"
     const val THEMES = "themes"
+    const val IPTV = "iptv"
+    const val LIVE = "live"
 
     fun detail(type: String, id: String) = "detail/$type/${android.net.Uri.encode(id)}"
 }
