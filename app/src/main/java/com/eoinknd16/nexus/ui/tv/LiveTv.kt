@@ -48,6 +48,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -327,6 +328,11 @@ fun IptvSetupScreen() {
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf<IptvPlaylist?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var sent by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { com.eoinknd16.nexus.support.PairedTvs.init(context.applicationContext) }
+    val paired by com.eoinknd16.nexus.support.PairedTvs.list.collectAsState()
+    val samsungTvs = paired.filter { it.platform.contains("Samsung", true) }
 
     NexusBackdrop(intensity = 0.35f) {
         Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
@@ -360,8 +366,20 @@ fun IptvSetupScreen() {
                             }
                             IconButton({ Iptv.remove(p.id); scope.launch { Iptv.load() } }) { Icon(Icons.Filled.Delete, "Remove", tint = Nx.Danger) }
                         }
+                        val tvs = samsungTvs
+                        if (tvs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                            tvs.forEach { tv ->
+                                NexusButton("Send to ${tv.name}", accent = Nx.Lime) {
+                                    scope.launch {
+                                        sent = runCatching { com.eoinknd16.nexus.support.PairedTvs.send(tv, "iptvAdd", mapOf("name" to p.name, "url" to p.url, "epg" to p.epg)); "Sent to ${tv.name}. It appears in its Live TV tab." }
+                                            .getOrElse { "Couldn't send: ${it.message}" }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
+                sent?.let { Text(it, color = Nx.Lime, style = MaterialTheme.typography.labelMedium) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     NexusButton("Add playlist", icon = Icons.Filled.Add, filled = true) { adding = true }
                     if (lists.isNotEmpty()) NexusButton("Reload now", icon = Icons.Filled.Refresh) { scope.launch { Iptv.load(force = true) } }
@@ -473,8 +491,8 @@ fun LivePlayerScreen() {
                 if (listOpen) {
                     if (k == Key.Back || k == Key.DirectionRight || k == Key.Escape) { listOpen = false; true } else false
                 } else when (k) {
-                    Key.DirectionUp, Key.ChannelUp, Key.PageUp -> { step(-1); true }
-                    Key.DirectionDown, Key.ChannelDown, Key.PageDown -> { step(1); true }
+                    Key.DirectionUp, Key.ChannelUp, Key.PageUp -> { step(1); true }
+                    Key.DirectionDown, Key.ChannelDown, Key.PageDown -> { step(-1); true }
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.DirectionLeft, Key.Menu -> { listOpen = true; banner++; true }
                     Key.DirectionRight, Key.Info -> { banner++; true }
                     Key.LastChannel -> { previous?.let { p -> previous = index; index = p }; true }
