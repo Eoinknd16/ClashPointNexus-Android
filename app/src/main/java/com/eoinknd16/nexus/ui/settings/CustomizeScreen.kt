@@ -27,6 +27,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.SettingsRemote
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Edit
