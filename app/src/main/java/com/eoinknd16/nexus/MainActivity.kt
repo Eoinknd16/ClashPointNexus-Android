@@ -149,6 +149,11 @@ open class MainActivity : ComponentActivity() {
                             com.eoinknd16.nexus.ui.fx.TvMode.enabled || r == Routes.TV || r == Routes.DETAIL || r == Routes.SEARCH || r == Routes.PLAYER,
                         )
                         com.eoinknd16.nexus.support.Support.screen = (dest.route ?: "?") + (args?.getString("id")?.let { " $it" } ?: "")
+                        // Big sections open as their own app in Recents, so the recents button switches between them.
+                        if (r != null && r != startRoute && SectionActivity.opensSeparately(r)) {
+                            SectionActivity.open(this@MainActivity, r)
+                            window.decorView.post { if (nav.currentDestination?.route == r) nav.popBackStack() }
+                        }
                     }
                     com.eoinknd16.nexus.support.Support.navigate.collect { nav.navigate(it) }
                 }
@@ -271,4 +276,41 @@ open class MainActivity : ComponentActivity() {
 /** Fire TV / Android TV entry point: opens straight into the TV section. */
 class TvActivity : MainActivity() {
     override val startRoute: String = Routes.TV
+}
+
+
+/**
+ * One of Nexus's big sections (Movies & TV, Remote, Settings, Markets…) running as its own task, with
+ * its own card in Recents. Re-opening a section brings its existing card back where you left it.
+ */
+class SectionActivity : MainActivity() {
+    override val startRoute: String get() = intent?.data?.host?.let { SECTIONS[it]?.let { _ -> it } } ?: Routes.TV
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val label = SECTIONS[startRoute] ?: "Nexus"
+        @Suppress("DEPRECATION")
+        setTaskDescription(android.app.ActivityManager.TaskDescription("Nexus · $label"))
+    }
+
+    // Back from the first screen leaves the section waiting in Recents instead of closing it.
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (!onBackPressedDispatcher.hasEnabledCallbacks()) moveTaskToBack(true) else @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    companion object {
+        val SECTIONS = linkedMapOf(
+            Routes.TV to "Movies & TV", Routes.TV_REMOTE to "Remote", Routes.SETTINGS to "Settings", Routes.CUSTOMIZE to "Settings",
+            Routes.MARKETS to "Markets", Routes.PC to "PC remote", Routes.FAMILY_TVS to "Family TVs", Routes.SPOTIFY to "Spotify", Routes.THEMES to "Themes",
+        )
+        fun opensSeparately(route: String) = !com.eoinknd16.nexus.ui.fx.TvMode.enabled && route in SECTIONS
+        fun open(context: android.content.Context, route: String) {
+            context.startActivity(
+                Intent(context, SectionActivity::class.java)
+                    .setData(android.net.Uri.parse("nexus-section://" + route))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT),
+            )
+        }
+    }
 }
