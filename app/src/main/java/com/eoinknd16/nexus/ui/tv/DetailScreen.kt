@@ -86,16 +86,6 @@ fun DetailScreen(type: CatalogType, id: String) {
     val watchedIds by com.eoinknd16.nexus.media.Watched.ids.collectAsStateWithLifecycle()
     // Long-press an episode: its info card, with Play and Sources.
     var infoEp by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Episode?>(null) }
-    infoEp?.let { ep ->
-        EpisodeInfo(
-            ep = ep, show = state.meta?.item?.name.orEmpty(), watched = ep.id in watchedIds,
-            progress = progress?.takeIf { it.episodeId == ep.id },
-            onDismiss = { infoEp = null },
-            onPlay = { infoEp = null; if (autoPlay) vm.play(ep, startPlayer) else vm.openSources(ep) },
-            onSources = { infoEp = null; vm.openSources(ep) },
-            onToggleWatched = { if (ep.id in watchedIds) com.eoinknd16.nexus.media.Watched.unmark(ep.id) else com.eoinknd16.nexus.media.Watched.mark(ep.id) },
-        )
-    }
     val inLibrary by vm.inLibrary.collectAsStateWithLifecycle()
     val pcLinked by vm.pcPaired.collectAsStateWithLifecycle()
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -125,6 +115,16 @@ fun DetailScreen(type: CatalogType, id: String) {
     val startPlayer: (com.eoinknd16.nexus.media.PlaybackRequest) -> Unit = { req ->
         playback.start(req)
         nav.navigate(Routes.PLAYER)
+    }
+    infoEp?.let { ep ->
+        EpisodeInfo(
+            ep = ep, show = state.meta?.item?.name.orEmpty(), watched = ep.id in watchedIds,
+            progress = progress?.takeIf { it.episodeId == ep.id },
+            onDismiss = { infoEp = null },
+            onPlay = { infoEp = null; if (com.eoinknd16.nexus.look.LookState.look.tv.autoPlayTopSource) vm.play(ep, startPlayer) else vm.openSources(ep) },
+            onSources = { infoEp = null; vm.openSources(ep) },
+            onToggleWatched = { if (ep.id in watchedIds) com.eoinknd16.nexus.media.Watched.unmark(ep.id) else com.eoinknd16.nexus.media.Watched.mark(ep.id) },
+        )
     }
     // "Play the next episode of X" from search / Ask Nexus: start as soon as the title loads.
     // Ticks from the Stremio account (watched on Stremio or another Nexus).
