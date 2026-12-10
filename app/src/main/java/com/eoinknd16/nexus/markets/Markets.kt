@@ -906,6 +906,9 @@ data class OpenOrder(
     @kotlinx.serialization.SerialName("limit_price") val limitPrice: Double? = null,
     @kotlinx.serialization.SerialName("stop_price") val stopPrice: Double? = null,
     val status: String? = null,
+    @kotlinx.serialization.SerialName("filled_quantity") val filledQuantity: Double? = null,
+    val value: Double? = null,
+    @kotlinx.serialization.SerialName("created_at") val createdAt: String? = null,
 )
 
 @Serializable
@@ -997,7 +1000,11 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
         }
     }
 
-    private suspend fun fetch(path: String, timeoutMs: Long): String {
+    /** One automatic retry when the connection drops or times out (phones switch networks a lot). */
+    private suspend fun fetch(path: String, timeoutMs: Long): String =
+        try { fetchOnce(path, maxOf(timeoutMs, 45_000)) } catch (e: java.io.IOException) { fetchOnce(path, maxOf(timeoutMs, 45_000)) }
+
+    private suspend fun fetchOnce(path: String, timeoutMs: Long): String {
         val p = prefs.get()
         check(p.ready) { "Set your NexusMarkets server in Markets settings" }
         val text = withContext(Dispatchers.IO) {

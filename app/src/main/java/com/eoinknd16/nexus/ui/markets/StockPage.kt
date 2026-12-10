@@ -296,7 +296,6 @@ fun StockPage(symbol: String, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) 
                         WatchButton(symbol)
                     }
                 }
-                item { ReviewPanel(symbol, info?.quote?.price, info?.quote?.currency, onClose, onLog) }
                 if (busy && info == null) item { Loading() }
                 err?.let { item { ErrorText(it) } }
                 info?.let { t ->
@@ -351,6 +350,8 @@ fun StockPage(symbol: String, onClose: () -> Unit, onLog: (TradeDraft) -> Unit) 
                         }
                     }
                 }
+                item { YourPositionCard(symbol) {} }
+                item { ReviewPanel(symbol, info?.quote?.price, info?.quote?.currency, onClose, onLog) }
                 if (coBusy && co == null) item { Text("Loading company details…", color = Mk.Muted, fontSize = 13.sp) }
                 coErr?.let { item { Text("Company details: $it", color = Mk.Muted, fontSize = 12.sp) } }
                 co?.let { companySections(it, uri) }

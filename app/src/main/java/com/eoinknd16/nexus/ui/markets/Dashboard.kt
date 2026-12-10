@@ -28,6 +28,7 @@ import java.time.LocalDate
 /** Sections that open as their own screen from the dashboard. */
 internal enum class Section(val label: String, val hint: String) {
     Picks("All picks", "Today's list, settings and track record"),
+    Portfolio("Portfolio", "Your T212 account, positions, open orders"),
     Paper("Paper account", "Practice money: reset, cash, stats"),
     Groups("Groups", "Baskets of stocks, like pies"),
     Engine("Picks engine", "Full stock scan: timer, force a rescan"),
@@ -271,7 +272,7 @@ private fun SignalsCard(reload: Int, onTicker: (String) -> Unit, onFeed: () -> U
 
 @Composable
 private fun SectionGrid(onSection: (Section) -> Unit) {
-    val items = listOf(Section.Paper, Section.Groups, Section.Orders, Section.Journal, Section.Engine, Section.Scorecard, Section.Risk, Section.Hot, Section.Learn)
+    val items = listOf(Section.Portfolio, Section.Paper, Section.Groups, Section.Orders, Section.Journal, Section.Engine, Section.Scorecard, Section.Risk, Section.Hot, Section.Learn)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
