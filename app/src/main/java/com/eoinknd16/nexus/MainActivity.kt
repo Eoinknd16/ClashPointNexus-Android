@@ -103,7 +103,7 @@ open class MainActivity : ComponentActivity() {
 
     /** Where this window is, so coming back to it puts the right theme back (sections share one look state). */
     private var currentRoute: String? = null
-    private fun isMediaRoute(r: String?) = com.eoinknd16.nexus.ui.fx.TvMode.enabled || r == Routes.TV || r == Routes.DETAIL || r == Routes.SEARCH || r == Routes.PLAYER
+    private fun isMediaRoute(r: String?) = com.eoinknd16.nexus.ui.fx.TvMode.enabled || r == Routes.TV || r == Routes.DETAIL || r == Routes.SEARCH || r == Routes.PLAYER || r == Routes.LIVE || r == Routes.IPTV
 
     override fun onResume() {
         super.onResume()
@@ -205,6 +205,8 @@ open class MainActivity : ComponentActivity() {
                         composable(Routes.SETUPS) { com.eoinknd16.nexus.ui.settings.SetupsScreen() }
                         composable(Routes.MARKETS) { com.eoinknd16.nexus.ui.markets.MarketsScreen() }
                         composable(Routes.FAMILY_TVS) { com.eoinknd16.nexus.ui.settings.FamilyTvsScreen() }
+                        composable(Routes.IPTV) { com.eoinknd16.nexus.ui.tv.IptvSetupScreen() }
+                        composable(Routes.LIVE) { com.eoinknd16.nexus.ui.tv.LivePlayerScreen() }
                         composable(Routes.THEMES) { com.eoinknd16.nexus.ui.settings.CommunityThemesScreen() }
                         composable(Routes.TV_REMOTE) { com.eoinknd16.nexus.ui.settings.TvRemoteScreen() }
                     }
@@ -212,7 +214,7 @@ open class MainActivity : ComponentActivity() {
                     if (!com.eoinknd16.nexus.ui.fx.TvMode.enabled) {
                         val entry by nav.currentBackStackEntryAsState()
                         val r = entry?.destination?.route
-                        if (r != Routes.PLAYER && r != Routes.TV_REMOTE && r != Routes.PC) {
+                        if (r != Routes.PLAYER && r != Routes.LIVE && r != Routes.TV_REMOTE && r != Routes.PC) {
                             androidx.compose.foundation.layout.Box(
                                 androidx.compose.ui.Modifier.fillMaxSize().navigationBarsPadding(),
                                 contentAlignment = androidx.compose.ui.Alignment.BottomCenter,

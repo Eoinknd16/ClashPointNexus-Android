@@ -1,5 +1,6 @@
 package com.eoinknd16.nexus.ui.settings
 
+import androidx.compose.runtime.collectAsState
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -381,7 +382,12 @@ fun CustomizeScreen() {
                     ToggleRow("Open keyboard straight away", d.autoFocusSearch) { v -> edit { it.copy(drawer = d.copy(autoFocusSearch = v)) } }
                 }
 
-                Section("Movies & TV layout", "${look.tv.layout.label} · ${look.tv.cards.label}", icon = androidx.compose.material.icons.Icons.Filled.Movie, heading = "Movies & TV", keywords = "tv rows posters banner cards board") {
+                Section("Live TV (IPTV)", if (com.eoinknd16.nexus.media.Iptv.enabled.value) "${com.eoinknd16.nexus.media.Iptv.playlists.value.size} playlist(s)" else "Off", icon = androidx.compose.material.icons.Icons.Filled.Movie, heading = "Movies & TV", keywords = "iptv m3u live tv channels guide epg xmltv") {
+                    Hint("Add your own M3U links to get a Live TV tab with channels and a TV guide.")
+                    ToggleRow("Show Live TV tab", com.eoinknd16.nexus.media.Iptv.enabled.collectAsState().value) { v -> com.eoinknd16.nexus.media.Iptv.setEnabled(v) }
+                    com.eoinknd16.nexus.ui.fx.NexusButton("Manage playlists") { nav.navigate(Routes.IPTV) }
+                }
+                Section("Movies & TV layout", "${look.tv.layout.label} · ${look.tv.cards.label}", icon = androidx.compose.material.icons.Icons.Filled.Movie, keywords = "tv rows posters banner cards board") {
                     val t = LookState.base.tv
                     ChoiceRow("Top of the screen", com.eoinknd16.nexus.look.TvLayout.entries, t.layout, { it.label }) { v -> edit { it.copy(tv = t.copy(layout = v)) } }
                     ChoiceRow("Cards", com.eoinknd16.nexus.look.CardStyle.entries, t.cards, { it.label }) { v -> edit { it.copy(tv = t.copy(cards = v)) } }

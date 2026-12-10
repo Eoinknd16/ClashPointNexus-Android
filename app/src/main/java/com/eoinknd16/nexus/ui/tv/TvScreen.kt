@@ -1,5 +1,6 @@
 package com.eoinknd16.nexus.ui.tv
 
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
@@ -124,13 +125,13 @@ class TvViewModel(private val c: AppContainer) : ViewModel() {
 
     fun select(tab: String) {
         _tab.value = tab
-        if (tab != LIBRARY_TAB && _rows.value[tab]?.rows.isNullOrEmpty()) load(tab)
+        if (tab != LIBRARY_TAB && tab != LIVE_TAB && _rows.value[tab]?.rows.isNullOrEmpty()) load(tab)
     }
 
     fun reload() = load(_tab.value)
 
     private fun load(tab: String) {
-        if (tab == LIBRARY_TAB) return
+        if (tab == LIBRARY_TAB || tab == LIVE_TAB) return
         val type = CatalogType(tab)
         _rows.update { it + (tab to TabRows(loading = true)) }
         viewModelScope.launch {
@@ -203,10 +204,12 @@ fun TvScreen() {
     val addons by vm.addons.collectAsStateWithLifecycle()
     val tv = LookState.look.tv
     var editing by rememberSaveable { mutableStateOf(false) }
+    val liveOn by com.eoinknd16.nexus.media.Iptv.enabled.collectAsStateWithLifecycle()
+    LaunchedEffect(liveOn) { if (!liveOn && tab == LIVE_TAB) vm.select(LIBRARY_TAB) }
 
     val visibleTypes = types.filter { editing || it.name !in tv.hiddenTypes }
     LaunchedEffect(visibleTypes) {
-        if (tab != LIBRARY_TAB && visibleTypes.none { it.name == tab } && visibleTypes.isNotEmpty()) vm.select(visibleTypes.first().name)
+        if (tab != LIBRARY_TAB && tab != LIVE_TAB && visibleTypes.none { it.name == tab } && visibleTypes.isNotEmpty()) vm.select(visibleTypes.first().name)
     }
 
     val open: (CatalogItem) -> Unit = { nav.navigate(Routes.detail(it.type.name, it.id)) }
@@ -238,6 +241,7 @@ fun TvScreen() {
                             if (!com.eoinknd16.nexus.ui.fx.TvMode.enabled) item("Remote", Icons.Filled.SettingsRemote) { nav.navigate(Routes.TV_REMOTE) }
                             item("Edit rows", Icons.Filled.Edit) { editing = true }
                             item("Themes", Icons.Filled.Palette) { nav.navigate(Routes.THEMES) }
+                            item("Live TV (IPTV)", Icons.Filled.LiveTv) { nav.navigate(Routes.IPTV) }
                             item("Addons (${addons.count { "stream" in it.resources }} for streams)", Icons.Filled.Extension) { nav.navigate(Routes.ADDONS) }
                             item("Settings", Icons.Filled.Settings) { nav.navigate(Routes.SETTINGS) }
                         }
@@ -255,6 +259,7 @@ fun TvScreen() {
                     TabPill(t.label, t.name == tab, Modifier.alpha(if (hidden) 0.4f else 1f), onLongClick = if (editing) ({ vm.toggleType(t.name) }) else null) { vm.select(t.name) }
                 }
                 TabPill("Library", tab == LIBRARY_TAB) { vm.select(LIBRARY_TAB) }
+                if (liveOn) TabPill("Live TV", tab == LIVE_TAB) { vm.select(LIVE_TAB) }
             }
             if (editing) {
                 Text(
@@ -263,6 +268,7 @@ fun TvScreen() {
                 )
             }
 
+            if (tab == LIVE_TAB) { LiveTvTab(); return@Column }
             if (tab == LIBRARY_TAB) {
                 if (library.isEmpty()) {
                     EmptyBlock("Library is empty", "Tap Library on any title, or import your Stremio library in Settings.")
