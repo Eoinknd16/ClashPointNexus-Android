@@ -1,5 +1,9 @@
 package com.eoinknd16.nexus.ui.remote
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -171,92 +175,218 @@ fun RemoteScreen() {
     }
     fun key(k: String) { val s = screen ?: return; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); act(s.name) { Control.key(c, s, k) } }
 
-    NexusBackdrop(intensity = 0.35f) {
-        Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
-            ScreenHeader("Remote", screen?.let { "${it.name} · ${it.kind}" } ?: if (checking) "Finding screens…" else "Pair a screen")
+    var menu by remember { mutableStateOf(false) }
+    var pairing by remember { mutableStateOf(false) }
+    var unpair by remember { mutableStateOf(false) }
+    var panelOpen by remember { mutableStateOf(false) }
+    val local = (screen as? Screen.Tv)?.let { SamsungLocal.linked(it.tv.deviceId) }
 
-            // Screen switcher: every PC and TV. Dot: green = Nexus open, magenta = playing.
-            if (ranked.isNotEmpty()) Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ranked.forEach { (s, st) ->
-                    ScreenChip(s.name, s.key == selectedKey, when { st.playing -> Nx.Magenta; st.online -> Nx.Lime; else -> Nx.Muted }) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        selectedKey = s.key; note = null; Screens.choose(s)
+    NexusBackdrop(intensity = 0.25f) {
+        Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
+            Column(Modifier.fillMaxSize()) {
+                // Header: back, title, power (Samsung on this Wi-Fi) and a menu for the rest.
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.IconButton({ com.eoinknd16.nexus.ui.goBack(nav, context) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Nx.Cyan) }
+                    Column(Modifier.weight(1f)) {
+                        Text("Remote", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Nx.Text)
+                        StatusText(screen, state, checking)
+                    }
+                    if (local != null) androidx.compose.material3.IconButton({ haptic.performHapticFeedback(HapticFeedbackType.LongPress); act("Power") { SamsungLocal.key(local, "KEY_POWER", (screen as Screen.Tv).tv.deviceId) } }) {
+                        Icon(Icons.Filled.PowerSettingsNew, "Power", tint = Nx.Cyan)
+                    }
+                    Box {
+                        androidx.compose.material3.IconButton({ menu = true }) { Icon(Icons.Filled.Menu, "Menu", tint = Nx.Cyan) }
+                        androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = Nx.Deep) {
+                            @Composable fun item(label: String, go: () -> Unit) = androidx.compose.material3.DropdownMenuItem(text = { Text(label, color = Nx.Text) }, onClick = { menu = false; go() })
+                            item("Pair a TV") { pairing = true }
+                            if (screen is Screen.Pc) item("Full PC remote") { scope.launch { c.pc.switchTo(screen.cfg.key); nav.navigate(Routes.PC) } }
+                            if (screen is Screen.Tv) item("Unpair ${screen.name}") { unpair = true }
+                            if (screen is Screen.Tv && local != null) item("Forget this TV's Wi-Fi link") { SamsungLocal.unlink(screen.tv.deviceId) }
+                        }
                     }
                 }
-            }
 
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                // Screens
+                if (ranked.isNotEmpty()) Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ranked.forEach { (s, st) ->
+                        ScreenChip(s.name, s.key == selectedKey, when { st.playing -> Nx.Cyan; st.online -> Nx.Lime; else -> Nx.Muted }) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            selectedKey = s.key; note = null; Screens.choose(s)
+                        }
+                    }
+                }
                 AnimatedVisibility(note != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                    Text(note.orEmpty(), color = Nx.Danger, style = MaterialTheme.typography.labelMedium, modifier = Modifier.nexusPress({ note = null }))
+                    Text(note.orEmpty(), color = Nx.Danger, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 16.dp).nexusPress({ note = null }))
                 }
                 LaunchedEffect(note) { if (note != null) { kotlinx.coroutines.delay(6000); note = null } }
 
                 if (screen == null) {
-                    if (!checking) {
-                        Text("No screens yet. Pair a Samsung or Fire TV below, or pair your PC under Settings › PC.", color = Nx.Muted)
-                        PairPanel()
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        if (!checking) {
+                            Text("No screens yet. Pair a Samsung or Fire TV, or pair your PC under Settings › PC.", color = Nx.Muted)
+                            PairPanel()
+                        }
                     }
                     return@Column
                 }
 
-                AnimatedContent(screen.key, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(160)) }, label = "screen") { _ ->
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        val st = state
-                        StatusLine(screen, st)
-                        if (screen is Screen.Tv && st?.online != true) PowerPanel(screen) { note = it }
-                        if (screen is Screen.Pc && st?.online == false) NexusButton("Wake ${screen.name}", accent = Nx.Lime) { act("Wake") { c.pc.wake(screen.cfg) }; note = "Wake-up sent" }
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 10.dp, bottom = 200.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val st = state
+                    if (screen is Screen.Tv && st?.online != true) Box(Modifier.padding(horizontal = 16.dp)) { PowerPanel(screen) { note = it } }
+                    if (screen is Screen.Pc && st?.online == false) NexusButton("Wake ${screen.name}", accent = Nx.Lime) { act("Wake") { c.pc.wake(screen.cfg) }; note = "Wake-up sent" }
 
-                        NowPlayingCard(screen, st, pausedLocal,
-                            onToggle = { p -> pausedLocal = !p; haptic.performHapticFeedback(HapticFeedbackType.LongPress); act(screen.name) { Control.togglePause(c, screen) } },
-                            onSeekBy = { sec -> haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); act(screen.name) { Control.seekBy(c, screen, sec) } },
-                            onSeekTo = { to -> act(screen.name) { Control.seekTo(screen, to) } },
-                            onSubs = { l -> act(screen.name) { if (screen is Screen.Tv) PairedTvs.send(screen.tv, "subtitles", mapOf("lang" to l)) else Control.key(c, screen, "toggleSubtitles") } },
-                            onStop = { act(screen.name) { Control.stop(c, screen) }; CastSession.end() },
-                            onNext = { act(screen.name) { Control.next(c, screen) } },
-                        )
-
-                        // Control surface
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            HudLabel("Control", Modifier.weight(1f))
-                            ModeToggle(touchpad) { touchpad = it; prefs.edit().putBoolean("touchpad", it).apply() }
+                    // Quick buttons
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 30.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        RoundKey("Search") { Screens.choose(screen); nav.navigate(Routes.SEARCH) }
+                        RoundKey("Menu") { key("menu") }
+                        if (local != null) RoundKey("Input") { act("Input") { SamsungLocal.key(local, "KEY_SOURCE", (screen as Screen.Tv).tv.deviceId) } }
+                        else RoundKey("Info") { key("ok") }
+                        RoundKey("Nexus", accent = true) {
+                            if (local != null) act("Nexus") { SamsungLocal.openNexus(local, (screen as Screen.Tv).tv.deviceId) } else key(if (screen is Screen.Pc) "quickMenu" else "home")
                         }
+                    }
+                    ModeToggle(touchpad) { touchpad = it; prefs.edit().putBoolean("touchpad", it).apply() }
+                    Box(Modifier.padding(horizontal = 16.dp)) {
                         Crossfade(touchpad, label = "surface") { tp ->
                             if (tp) Touchpad(onDir = { key(it) }, onOk = { key("ok") }) else DPad(onKey = { key(it) })
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            PillKey(Icons.AutoMirrored.Filled.ArrowBack, "Back") { key("back") }
-                            if (screen is Screen.Tv) PillKey(Icons.Filled.PlayArrow, "Play/pause") { key("playpause") }
-                            else PillKey(Icons.Filled.Apps, "Menu") { key("menu") }
-                            if (screen is Screen.Pc) PillKey(Icons.Filled.Home, "Quick menu") { key("quickMenu") }
-                        }
-                        // Volume: PCs by Nexus, Samsung TVs over this Wi-Fi when set up.
-                        val local = (screen as? Screen.Tv)?.let { SamsungLocal.linked(it.tv.deviceId) }
-                        if (screen is Screen.Pc || local != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            PillKey(Icons.AutoMirrored.Filled.VolumeDown, "Volume down") {
-                                if (screen is Screen.Pc) key("volumeDown") else act("Volume") { SamsungLocal.key(local!!, "KEY_VOLDOWN", (screen as Screen.Tv).tv.deviceId) }
-                            }
-                            PillKey(Icons.AutoMirrored.Filled.VolumeUp, "Volume up") {
-                                if (screen is Screen.Pc) key("volumeUp") else act("Volume") { SamsungLocal.key(local!!, "KEY_VOLUP", (screen as Screen.Tv).tv.deviceId) }
-                            }
-                            if (local != null) PillKey(Icons.Filled.PowerSettingsNew, "Turn off") { act("Power") { SamsungLocal.key(local, "KEY_POWER", (screen as Screen.Tv).tv.deviceId) } }
-                        }
-
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            NexusButton("Find something to play", accent = Nx.Magenta) { Screens.choose(screen); nav.navigate(Routes.SEARCH) }
-                            if (screen is Screen.Pc) NexusButton("Full PC remote") { scope.launch { c.pc.switchTo(screen.cfg.key); nav.navigate(Routes.PC) } }
-                        }
-
-                        if (screen is Screen.Tv) TvManage(screen)
                     }
+                    // Rockers either side of Back / Home
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 30.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        val canVol = screen is Screen.Pc || local != null
+                        Rocker("VOL", enabled = canVol,
+                            up = { if (screen is Screen.Pc) key("volumeUp") else local?.let { l -> act("Volume") { SamsungLocal.key(l, "KEY_VOLUP", (screen as Screen.Tv).tv.deviceId) } } },
+                            down = { if (screen is Screen.Pc) key("volumeDown") else local?.let { l -> act("Volume") { SamsungLocal.key(l, "KEY_VOLDOWN", (screen as Screen.Tv).tv.deviceId) } } })
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            RoundKey("Back", size = 64) { key("back") }
+                            RoundKey("Home", size = 64) { key(if (screen is Screen.Pc) "quickMenu" else "home") }
+                        }
+                        Rocker("SEEK",
+                            up = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); act(screen.name) { Control.seekBy(c, screen, 30) } },
+                            down = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); act(screen.name) { Control.seekBy(c, screen, -30) } },
+                            upIcon = Icons.Filled.Forward30, downIcon = Icons.Filled.Replay30)
+                    }
+                    if (local == null && screen is Screen.Tv) Text("Volume and power work once this TV is found on your Wi-Fi (menu › Pair, or turn it on from here).", color = Nx.Muted, style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp))
                 }
-                PairPanel()
-                Spacer(Modifier.height(40.dp))
             }
+
+            // Playback panel, pinned at the bottom; pull it up (or tap) for the full controls.
+            if (screen != null) PlaybackPanel(
+                screen = screen, st = state, pausedLocal = pausedLocal, open = panelOpen, onOpen = { panelOpen = it },
+                modifier = Modifier.align(Alignment.BottomCenter),
+                onToggle = { p -> pausedLocal = !p; haptic.performHapticFeedback(HapticFeedbackType.LongPress); act(screen.name) { Control.togglePause(c, screen) } },
+                onSeekBy = { sec -> haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); act(screen.name) { Control.seekBy(c, screen, sec) } },
+                onSeekTo = { to -> act(screen.name) { Control.seekTo(screen, to) } },
+                onSubs = { l -> act(screen.name) { if (screen is Screen.Tv) PairedTvs.send(screen.tv, "subtitles", mapOf("lang" to l)) else Control.key(c, screen, "toggleSubtitles") } },
+                onStop = { act(screen.name) { Control.stop(c, screen) }; CastSession.end() },
+                onNext = { act(screen.name) { Control.next(c, screen) } },
+            )
         }
     }
+    if (pairing) AlertDialog(onDismissRequest = { pairing = false }, confirmButton = { TextButton({ pairing = false }) { Text("Done") } }, text = { PairPanel() })
+    if (unpair && screen is Screen.Tv) AlertDialog(
+        onDismissRequest = { unpair = false },
+        title = { Text("Unpair ${screen.name}?") },
+        text = { Text("This phone won't be able to control it until you pair again.") },
+        confirmButton = { TextButton({ unpair = false; scope.launch { PairedTvs.unpair(screen.tv); SamsungLocal.unlink(screen.tv.deviceId) } }) { Text("Unpair") } },
+        dismissButton = { TextButton({ unpair = false }) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun StatusText(screen: Screen?, st: ScreenState?, checking: Boolean) {
+    val (text, color) = when {
+        screen == null -> (if (checking) "Finding screens…" else "No screens paired") to Nx.Muted
+        st == null -> "Connecting to ${screen.name}…" to Nx.Muted
+        !st.online && screen is Screen.Pc -> "${screen.name} is off or not on this Wi-Fi" to Nx.Muted
+        !st.online -> "Nexus isn't open on ${screen.name}" to Nx.Amber
+        else -> "Connected to ${screen.name}" to Nx.Lime
+    }
+    Text(text, color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun RoundKey(label: String, size: Int = 56, accent: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier.size(size.dp).clip(CircleShape).background(if (accent) Nx.Cyan else Color(0xFF1A1A1A)).nexusPress(onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = if (accent) Color.White else Nx.Text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+}
+
+@Composable
+private fun Rocker(label: String, enabled: Boolean = true, up: () -> Unit, down: () -> Unit, upIcon: ImageVector = Icons.Filled.Add, downIcon: ImageVector = Icons.Filled.Remove) {
+    Column(
+        Modifier.width(56.dp).height(124.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF1A1A1A)).graphicsLayer { alpha = if (enabled) 1f else 0.35f },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Box(Modifier.size(56.dp).nexusPress({ if (enabled) up() }), contentAlignment = Alignment.Center) { Icon(upIcon, "$label up", tint = Nx.Text) }
+        Text(label, color = Nx.Muted, style = MaterialTheme.typography.labelSmall, letterSpacing = androidx.compose.ui.unit.TextUnit(1f, androidx.compose.ui.unit.TextUnitType.Sp))
+        Box(Modifier.size(56.dp).nexusPress({ if (enabled) down() }), contentAlignment = Alignment.Center) { Icon(downIcon, "$label down", tint = Nx.Text) }
+    }
+}
+
+/** The bottom panel: what's playing with pause and quick skips; open it for the full card. */
+@Composable
+private fun PlaybackPanel(
+    screen: Screen, st: ScreenState?, pausedLocal: Boolean?, open: Boolean, onOpen: (Boolean) -> Unit, modifier: Modifier,
+    onToggle: (Boolean) -> Unit, onSeekBy: (Int) -> Unit, onSeekTo: (Double) -> Unit, onSubs: (String) -> Unit, onStop: () -> Unit, onNext: () -> Unit,
+) {
+    val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    var drag by remember { mutableFloatStateOf(0f) }
+    Column(
+        modifier.fillMaxWidth().clip(shape).background(Color(0xFF111111)).border(1.dp, Color(0xFF262626), shape)
+            .pointerInput(Unit) { detectDragGestures(onDragEnd = { if (drag < -40) onOpen(true) else if (drag > 40) onOpen(false); drag = 0f }) { _, d -> drag += d.y } }
+            .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.align(Alignment.CenterHorizontally).width(40.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF444444)).nexusPress({ onOpen(!open) }))
+        if (open) {
+            NowPlayingCard(screen, st, pausedLocal, onToggle, onSeekBy, onSeekTo, onSubs, onStop, onNext)
+            return@Column
+        }
+        val playing = st?.playing == true
+        val paused = pausedLocal ?: st?.paused ?: false
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.nexusPress({ onOpen(true) })) {
+            Box(Modifier.size(44.dp, 66.dp).clip(RoundedCornerShape(6.dp)).background(Nx.Deep)) {
+                st?.poster?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(if (playing) st?.title ?: "" else "Nothing playing", color = Nx.Text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (playing && st != null && st.dur > 0) "${screen.name} · ${clockOf(st.pos)} of ${clockOf(st.dur)}" else screen.name,
+                    color = Nx.Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                )
+            }
+            Box(
+                Modifier.size(52.dp).clip(CircleShape).background(if (playing) Nx.Cyan else Color(0xFF2A2A2A)).nexusPress({ if (playing) onToggle(paused) }),
+                contentAlignment = Alignment.Center,
+            ) { Icon(if (paused || !playing) Icons.Filled.PlayArrow else Icons.Filled.Pause, if (paused) "Play" else "Pause", tint = Color.White, modifier = Modifier.size(26.dp)) }
+        }
+        val frac by animateFloatAsState(if (st != null && st.dur > 0) (st.pos / st.dur).toFloat().coerceIn(0f, 1f) else 0f, tween(500), label = "p")
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF333333))) {
+            Box(Modifier.fillMaxWidth(frac).height(4.dp).background(Nx.Cyan))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            PanelChip("↺ 10") { onSeekBy(-10) }
+            PanelChip("Subtitles") { if (screen is Screen.Tv) onOpen(true) else onSubs("toggle") }
+            PanelChip("Stop") { onStop() }
+            PanelChip("10 ↻") { onSeekBy(10) }
+        }
+    }
+}
+
+@Composable
+private fun PanelChip(label: String, onClick: () -> Unit) {
+    Text(label, color = Nx.Text, style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xFF1E1E1E)).nexusPress(onClick).padding(horizontal = 16.dp, vertical = 10.dp))
 }
 
 @Composable
@@ -488,7 +618,7 @@ private fun Touchpad(onDir: (String) -> Unit, onOk: () -> Unit) {
     val scope = rememberCoroutineScope()
     val shape = RoundedCornerShape(28.dp)
     Box(
-        Modifier.fillMaxWidth().aspectRatio(1.15f).clip(shape)
+        Modifier.fillMaxWidth().height(220.dp).clip(shape)
             .background(Brush.verticalGradient(listOf(Color(0xFF151B2C), Color(0xFF0C101B))))
             .border(1.dp, Nx.Cyan.copy(alpha = 0.18f), shape)
             .pointerInput(Unit) {
@@ -528,14 +658,14 @@ private fun Touchpad(onDir: (String) -> Unit, onOk: () -> Unit) {
 private fun DPad(onKey: (String) -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(260.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF1A2134), Color(0xFF0E1320)))).border(1.dp, Nx.Cyan.copy(alpha = 0.18f), CircleShape),
+            Modifier.size(220.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF202020), Color(0xFF151515)))).border(1.dp, Nx.Cyan.copy(alpha = 0.18f), CircleShape),
         ) {
             DirKey(Icons.Filled.KeyboardArrowUp, Modifier.align(Alignment.TopCenter)) { onKey("up") }
             DirKey(Icons.Filled.KeyboardArrowDown, Modifier.align(Alignment.BottomCenter)) { onKey("down") }
             DirKey(Icons.Filled.KeyboardArrowLeft, Modifier.align(Alignment.CenterStart)) { onKey("left") }
             DirKey(Icons.Filled.KeyboardArrowRight, Modifier.align(Alignment.CenterEnd)) { onKey("right") }
             Box(
-                Modifier.align(Alignment.Center).size(104.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Nx.Cyan.copy(alpha = 0.35f), Nx.Magenta.copy(alpha = 0.35f)))).nexusPress({ onKey("ok") }),
+                Modifier.align(Alignment.Center).size(88.dp).clip(CircleShape).background(Color(0xFF0E0E0E)).border(2.dp, Nx.Cyan, CircleShape).nexusPress({ onKey("ok") }),
                 contentAlignment = Alignment.Center,
             ) { Text("OK", color = Nx.Text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         }
@@ -544,7 +674,7 @@ private fun DPad(onKey: (String) -> Unit) {
 
 @Composable
 private fun DirKey(icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.size(78.dp).clip(CircleShape).nexusPress(onClick), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Nx.Text, modifier = Modifier.size(40.dp)) }
+    Box(modifier.size(64.dp).clip(CircleShape).nexusPress(onClick), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Nx.Text, modifier = Modifier.size(40.dp)) }
 }
 
 @Composable
