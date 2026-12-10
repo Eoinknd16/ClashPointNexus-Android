@@ -23,6 +23,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -329,6 +330,7 @@ fun IptvSetupScreen() {
     var editing by remember { mutableStateOf<IptvPlaylist?>(null) }
     var adding by remember { mutableStateOf(false) }
     var sent by remember { mutableStateOf<String?>(null) }
+    var picking by remember { mutableStateOf<IptvPlaylist?>(null) }
     val context = LocalContext.current
     LaunchedEffect(Unit) { com.eoinknd16.nexus.support.PairedTvs.init(context.applicationContext) }
     val paired by com.eoinknd16.nexus.support.PairedTvs.list.collectAsState()
@@ -363,15 +365,24 @@ fun IptvSetupScreen() {
                                 Text(p.name, color = Nx.Text, style = MaterialTheme.typography.titleSmall)
                                 Text(p.url, color = Nx.Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(if (p.epg.isBlank()) "Guide: from playlist" else "Guide: ${p.epg}", color = Nx.Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    when { p.groups == null && p.hidden.isEmpty() -> "Bringing in every channel"; p.groups != null -> "${p.groups.size} groups chosen" + if (p.hidden.isNotEmpty()) " · ${p.hidden.size} channels left out" else ""; else -> "${p.hidden.size} channels left out" },
+                                    color = Nx.Cyan, style = MaterialTheme.typography.labelSmall,
+                                )
                             }
                             IconButton({ Iptv.remove(p.id); scope.launch { Iptv.load() } }) { Icon(Icons.Filled.Delete, "Remove", tint = Nx.Danger) }
                         }
+                        NexusButton("Choose channels", icon = Icons.AutoMirrored.Filled.List, modifier = Modifier.padding(top = 8.dp)) { picking = p }
                         val tvs = samsungTvs
                         if (tvs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                             tvs.forEach { tv ->
                                 NexusButton("Send to ${tv.name}", accent = Nx.Lime) {
                                     scope.launch {
-                                        sent = runCatching { com.eoinknd16.nexus.support.PairedTvs.send(tv, "iptvAdd", mapOf("name" to p.name, "url" to p.url, "epg" to p.epg)); "Sent to ${tv.name}. It appears in its Live TV tab." }
+                                        sent = runCatching { com.eoinknd16.nexus.support.PairedTvs.send(tv, "iptvAdd", buildMap {
+                                            put("name", p.name); put("url", p.url); put("epg", p.epg)
+                                            p.groups?.let { put("groups", org.json.JSONArray(it.toList()).toString()) }
+                                            if (p.hidden.isNotEmpty()) put("hidden", org.json.JSONArray(p.hidden.toList()).toString())
+                                        }); "Sent to ${tv.name}. It appears in its Live TV tab." }
                                             .getOrElse { "Couldn't send: ${it.message}" }
                                     }
                                 }
@@ -388,6 +399,7 @@ fun IptvSetupScreen() {
             }
         }
     }
+    picking?.let { pk -> PlaylistPicker(pk, onDismiss = { picking = null }) { np -> Iptv.update(np); picking = null; scope.launch { Iptv.load() } } }
     if (adding || editing != null) PlaylistDialog(editing, onDismiss = { adding = false; editing = null }) { name, url, epg ->
         val e = editing
         if (e == null) Iptv.add(name, url, epg) else Iptv.update(e.copy(name = name.ifBlank { e.name }, url = url, epg = epg))
@@ -616,5 +628,101 @@ private fun LiveImmersive() {
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(WindowInsetsCompat.Type.systemBars())
         onDispose { controller.show(WindowInsetsCompat.Type.systemBars()); activity.requestedOrientation = previous }
+    }
+}
+
+// ---------------------------------------------------------------- Choosing what to bring in
+
+/** Pick which groups, and which channels inside them, a playlist brings into Nexus. */
+@Composable
+fun PlaylistPicker(p: IptvPlaylist, onDismiss: () -> Unit, onSave: (IptvPlaylist) -> Unit) {
+    var all by remember { mutableStateOf<List<IptvChannel>?>(null) }
+    LaunchedEffect(p.id) { all = Iptv.allChannels(p) }
+    // null = every group
+    var groups by remember { mutableStateOf(p.groups) }
+    var hidden by remember { mutableStateOf(p.hidden) }
+    var query by remember { mutableStateOf("") }
+    var open by remember { mutableStateOf(setOf<String>()) }
+
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Color(0xFF0B0D14)).statusBarsPadding().navigationBarsPadding().imePadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Cancel", tint = Nx.Cyan) }
+                Column(Modifier.weight(1f)) {
+                    Text("Choose channels", color = Nx.Text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    val list = all
+                    if (list != null) {
+                        val kept = list.count { (groups == null || it.group in groups!!) && it.pick !in hidden }
+                        Text("$kept of ${list.size} channels · ${p.name}", color = Nx.Muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Text("Save", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Nx.Cyan)
+                    .clickable { onSave(p.copy(groups = groups, hidden = hidden)) }.padding(horizontal = 16.dp, vertical = 8.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            val list = all
+            if (list == null) { Text("Loading the playlist…", color = Nx.Muted, modifier = Modifier.padding(20.dp)); return@Column }
+            if (list.isEmpty()) { Text("Couldn't read this playlist. Check the link and try again.", color = Nx.Danger, modifier = Modifier.padding(20.dp)); return@Column }
+            val byGroup = remember(list) { list.groupBy { it.group } }
+            val names = remember(byGroup) { byGroup.keys.sortedBy { it.lowercase() } }
+            OutlinedTextField(query, { query = it }, placeholder = { Text("Search groups or channels") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton({ groups = null; hidden = emptySet() }) { Text("Everything") }
+                TextButton({ groups = emptySet(); hidden = emptySet() }) { Text("Nothing") }
+                Spacer(Modifier.weight(1f))
+                Text("${names.size} groups", color = Nx.Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterVertically))
+            }
+            val q = query.trim().lowercase()
+            val shownGroups = remember(q, names) {
+                if (q.isEmpty()) names else names.filter { g -> g.lowercase().contains(q) || byGroup[g]!!.any { it.name.lowercase().contains(q) } }
+            }
+            fun groupOn(g: String) = groups == null || g in groups!!
+            fun setGroup(g: String, on: Boolean) {
+                val cur = groups ?: names.toSet()
+                groups = if (on) cur + g else cur - g
+                hidden = hidden.filterNot { it.startsWith(g + "\u0001") }.toSet()
+            }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                shownGroups.forEach { g ->
+                    val chans = byGroup[g]!!
+                    val on = groupOn(g)
+                    val keptHere = if (on) chans.count { it.pick !in hidden } else 0
+                    item(key = "g:$g") {
+                        Row(Modifier.fillMaxWidth().clickable { open = if (g in open) open - g else open + g }.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.TriStateCheckbox(
+                                state = when { keptHere == 0 -> androidx.compose.ui.state.ToggleableState.Off; keptHere == chans.size -> androidx.compose.ui.state.ToggleableState.On; else -> androidx.compose.ui.state.ToggleableState.Indeterminate },
+                                onClick = { setGroup(g, keptHere != chans.size) },
+                                colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = Nx.Cyan),
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(g, color = Nx.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("$keptHere of ${chans.size}", color = Nx.Muted, style = MaterialTheme.typography.labelSmall)
+                            }
+                            Text(if (g in open || q.isNotEmpty()) "▾" else "▸", color = Nx.Muted, modifier = Modifier.padding(8.dp))
+                        }
+                    }
+                    if (g in open || q.isNotEmpty()) {
+                        val visible = if (q.isEmpty() || g.lowercase().contains(q)) chans else chans.filter { it.name.lowercase().contains(q) }
+                        items(visible.size, key = { "c:$g:${visible[it].key}" }) { i ->
+                            val ch = visible[i]
+                            val chOn = on && ch.pick !in hidden
+                            Row(Modifier.fillMaxWidth().padding(start = 44.dp, end = 12.dp).clickable {
+                                if (!on) {
+                                    // Turning on one channel of an unchosen group brings in just that channel.
+                                    groups = (groups ?: names.toSet()) + g
+                                    hidden = hidden + chans.filter { it.pick != ch.pick }.map { it.pick }
+                                } else hidden = if (chOn) hidden + ch.pick else hidden - ch.pick
+                            }, verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.Checkbox(chOn, null, colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = Nx.Cyan))
+                                Logo(ch, 28.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(ch.name, color = if (chOn) Nx.Text else Nx.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

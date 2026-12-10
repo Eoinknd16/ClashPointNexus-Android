@@ -21,7 +21,13 @@ import java.util.Locale
 import java.util.zip.GZIPInputStream
 
 /** One M3U link the user added, with an optional XMLTV guide link. */
-data class IptvPlaylist(val id: String, val name: String, val url: String, val epg: String = "")
+data class IptvPlaylist(
+    val id: String, val name: String, val url: String, val epg: String = "",
+    /** Groups to bring in; null means every group, including ones the provider adds later. */
+    val groups: Set<String>? = null,
+    /** Single channels left out, as [IptvChannel.pick] ids. */
+    val hidden: Set<String> = emptySet(),
+)
 
 data class IptvChannel(
     val key: String,        // playlistId|index, stable while the playlist doesn't change
@@ -33,7 +39,10 @@ data class IptvChannel(
     val tvgId: String,
     val userAgent: String?,
     val referrer: String?,
-)
+) {
+    /** Stable id for choosing channels: survives the playlist being re-ordered. */
+    val pick: String get() = "$group\u0001$name"
+}
 
 data class IptvProgramme(val start: Long, val stop: Long, val title: String, val desc: String, val category: String)
 
@@ -68,7 +77,10 @@ object Iptv {
         favourites.value = prefs.getStringSet("favs", emptySet())!!.toSet()
         playlists.value = runCatching {
             val a = JSONArray(prefs.getString("playlists", "[]"))
-            (0 until a.length()).map { i -> a.getJSONObject(i).let { IptvPlaylist(it.getString("id"), it.optString("name"), it.getString("url"), it.optString("epg")) } }
+            (0 until a.length()).map { i -> a.getJSONObject(i).let { o ->
+                fun set(k: String) = o.optJSONArray(k)?.let { arr -> (0 until arr.length()).map { arr.getString(it) }.toSet() }
+                IptvPlaylist(o.getString("id"), o.optString("name"), o.getString("url"), o.optString("epg"), set("groups"), set("hidden") ?: emptySet())
+            } }
         }.getOrDefault(emptyList())
     }
 
@@ -85,7 +97,8 @@ object Iptv {
 
     private fun savePlaylists(list: List<IptvPlaylist>) {
         playlists.value = list
-        prefs.edit().putString("playlists", JSONArray(list.map { JSONObject().put("id", it.id).put("name", it.name).put("url", it.url).put("epg", it.epg) }).toString()).apply()
+        prefs.edit().putString("playlists", JSONArray(list.map { p -> JSONObject().put("id", p.id).put("name", p.name).put("url", p.url).put("epg", p.epg)
+            .apply { p.groups?.let { put("groups", JSONArray(it.toList())) }; if (p.hidden.isNotEmpty()) put("hidden", JSONArray(p.hidden.toList())) } }).toString()).apply()
     }
 
     fun add(name: String, url: String, epg: String) {
@@ -94,6 +107,13 @@ object Iptv {
     }
 
     fun update(p: IptvPlaylist) = savePlaylists(playlists.value.map { if (it.id == p.id) p else it })
+
+    /** Every channel in a playlist before your choices, for the editor. Reads the cached copy. */
+    suspend fun allChannels(p: IptvPlaylist): List<IptvChannel> = withContext(Dispatchers.IO) {
+        val f = File(cacheDir, "${p.id}.m3u")
+        if (!f.exists()) runCatching { download(p.url, f) }
+        if (!f.exists()) emptyList() else parseM3u(p.copy(groups = null, hidden = emptySet()), f.readText(), 0).first
+    }
     fun remove(id: String) { savePlaylists(playlists.value.filterNot { it.id == id }); File(cacheDir, "$id.m3u").delete(); File(cacheDir, "$id.epg").delete() }
 
     /** Loads from cache, then from the network if the cache is older than [maxAgeMs] or [force]. */
@@ -173,7 +193,7 @@ object Iptv {
                         .ifBlank { a["tvg-name"] ?: "Channel ${i + 1}" }
                     out += IptvChannel(
                         key = "${p.id}|$i",
-                        number = a["tvg-chno"]?.toIntOrNull() ?: (startNumber + out.size + 1),
+                        number = a["tvg-chno"]?.toIntOrNull() ?: -1,
                         name = name,
                         logo = a["tvg-logo"]?.takeIf { it.isNotBlank() },
                         group = a["group-title"]?.takeIf { it.isNotBlank() } ?: group ?: "Other",
@@ -186,7 +206,9 @@ object Iptv {
                 }
             }
         }
-        return out to epg
+        val kept = out.filter { (p.groups == null || it.group in p.groups) && it.pick !in p.hidden }
+        // Number what's left in order, unless the playlist gives its own numbers.
+        return kept.mapIndexed { i, c -> if (c.number >= 0) c else c.copy(number = startNumber + i + 1) } to epg
     }
 
     // ---------- XMLTV ----------

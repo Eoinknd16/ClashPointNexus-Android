@@ -105,14 +105,24 @@ open class MainActivity : ComponentActivity() {
     private var currentRoute: String? = null
     private fun isMediaRoute(r: String?) = com.eoinknd16.nexus.ui.fx.TvMode.enabled || r == Routes.TV || r == Routes.DETAIL || r == Routes.SEARCH || r == Routes.PLAYER || r == Routes.LIVE || r == Routes.IPTV
 
+    private var navRef: androidx.navigation.NavHostController? = null
+
     override fun onResume() {
         super.onResume()
+        // If a hand-off screen is somehow still here, take it off so this window works again.
+        navRef?.let { n -> n.currentDestination?.route?.let { r -> if (r != startRoute && SectionActivity.opensSeparately(r)) n.popBackStack() } }
         com.eoinknd16.nexus.look.LookState.setMedia(isMediaRoute(currentRoute ?: startRoute))
         // Wallpaper may have changed while we were away: re-read its colours.
         com.eoinknd16.nexus.look.WallpaperColours.load(this)
         com.eoinknd16.nexus.look.LookState.wallpaperChanged()
     }
 
+
+    /** True when a move involves a screen that this window hands off to its own section. */
+    private fun hops(from: androidx.navigation.NavBackStackEntry, to: androidx.navigation.NavBackStackEntry): Boolean {
+        fun away(r: String?) = r != null && r != startRoute && SectionActivity.opensSeparately(r)
+        return away(from.destination.route) || away(to.destination.route)
+    }
 
     /** Where the app opens: the home screen here, the TV section in the Fire TV build. */
     protected open val startRoute: String = Routes.HOME
@@ -136,6 +146,7 @@ open class MainActivity : ComponentActivity() {
             androidx.compose.runtime.LaunchedEffect(backdrop.style, backdrop.wallpaperBlur) { applyWallpaperWindow(backdrop) }
             NexusTheme {
                 val nav = rememberNavController()
+                navRef = nav
                 // nexus://spotify (the "Back to Nexus" link after Spotify sign-in).
                 LaunchedEffect(Unit) {
                     openSpotify.collect { if (nav.currentDestination?.route != Routes.SPOTIFY) nav.navigate(Routes.SPOTIFY) }
@@ -176,10 +187,13 @@ open class MainActivity : ComponentActivity() {
                     NavHost(
                         navController = nav,
                         startDestination = startRoute,
-                        enterTransition = { ScreenTransitions.enter(t, ms, pop = false) },
-                        exitTransition = { ScreenTransitions.exit(t, ms, pop = false) },
-                        popEnterTransition = { ScreenTransitions.enter(t, ms, pop = true) },
-                        popExitTransition = { ScreenTransitions.exit(t, ms, pop = true) },
+                        // A screen that opens as its own section is popped straight back off this window.
+                        // Animating it in and out at the same time could leave an invisible screen stuck on
+                        // top that swallowed every tap until Nexus was restarted, so those get no animation.
+                        enterTransition = { if (hops(initialState, targetState)) androidx.compose.animation.EnterTransition.None else ScreenTransitions.enter(t, ms, pop = false) },
+                        exitTransition = { if (hops(initialState, targetState)) androidx.compose.animation.ExitTransition.None else ScreenTransitions.exit(t, ms, pop = false) },
+                        popEnterTransition = { if (hops(initialState, targetState)) androidx.compose.animation.EnterTransition.None else ScreenTransitions.enter(t, ms, pop = true) },
+                        popExitTransition = { if (hops(initialState, targetState)) androidx.compose.animation.ExitTransition.None else ScreenTransitions.exit(t, ms, pop = true) },
                     ) {
                         composable(Routes.HOME) { HomeScreen() }
                         composable(Routes.APPS) { AppDrawerScreen() }

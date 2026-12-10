@@ -1,5 +1,6 @@
 package com.eoinknd16.nexus.ui.remote
 
+import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Add
@@ -176,6 +177,7 @@ fun RemoteScreen() {
     fun key(k: String) { val s = screen ?: return; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); act(s.name) { Control.key(c, s, k) } }
 
     var menu by remember { mutableStateOf(false) }
+    var powerMenu by remember { mutableStateOf(false) }
     var pairing by remember { mutableStateOf(false) }
     var unpair by remember { mutableStateOf(false) }
     var panelOpen by remember { mutableStateOf(false) }
@@ -193,33 +195,50 @@ fun RemoteScreen() {
                         Text("Remote", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Nx.Text)
                         StatusText(screen, state, checking)
                     }
-                    if (screen is Screen.Tv && screen.tv.platform.contains("Samsung", true)) androidx.compose.material3.IconButton({
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        val tv = screen.tv
-                        scope.launch {
-                            val l = SamsungLocal.linked(tv.deviceId)
-                            if (l == null) {
-                                note = "Looking for the TV on this Wi-Fi…"
-                                val found = SamsungLocal.discover(context)
-                                when {
-                                    found.isEmpty() -> note = "No Samsung TV answered on this Wi-Fi. Is the TV on and the phone on the same network?"
-                                    found.size == 1 -> { SamsungLocal.link(tv.deviceId, found[0]); note = "Found ${found[0].name}. Tap power again to turn it on."; linkTick++ }
-                                    else -> choices = found
+                    // Mode: D-pad or touchpad.
+                    androidx.compose.material3.IconButton({ touchpad = !touchpad; prefs.edit().putBoolean("touchpad", touchpad).apply() }) {
+                        Icon(if (touchpad) Icons.Filled.Gamepad else Icons.Filled.TouchApp, if (touchpad) "Use buttons" else "Use touchpad", tint = Nx.Cyan)
+                    }
+                    // Power and the other once-in-a-while keys live behind the power button.
+                    val samsung = screen is Screen.Tv && screen.tv.platform.contains("Samsung", true)
+                    if (samsung || screen is Screen.Pc) Box {
+                        androidx.compose.material3.IconButton({ haptic.performHapticFeedback(HapticFeedbackType.LongPress); powerMenu = true }) {
+                            Icon(Icons.Filled.PowerSettingsNew, "Power and input", tint = if (local != null || screen is Screen.Pc) Nx.Cyan else Nx.Muted)
+                        }
+                        androidx.compose.material3.DropdownMenu(powerMenu, { powerMenu = false }, containerColor = Nx.Deep) {
+                            @Composable fun pi(label: String, go: () -> Unit) = androidx.compose.material3.DropdownMenuItem(text = { Text(label, color = Nx.Text) }, onClick = { powerMenu = false; go() })
+                            if (screen is Screen.Pc) {
+                                pi("Wake ${screen.name}") { act("Wake") { c.pc.wake(screen.cfg) }; note = "Wake-up sent" }
+                            } else if (screen is Screen.Tv) {
+                                val tv = screen.tv
+                                if (local == null) pi("Find ${screen.name} on Wi-Fi") {
+                                    scope.launch {
+                                        note = "Looking for the TV on this Wi-Fi…"
+                                        val found = SamsungLocal.discover(context)
+                                        when {
+                                            found.isEmpty() -> note = "No Samsung TV answered on this Wi-Fi. Is the TV on and the phone on the same network?"
+                                            found.size == 1 -> { SamsungLocal.link(tv.deviceId, found[0]); note = "Found ${found[0].name}. Power controls are ready."; linkTick++ }
+                                            else -> choices = found
+                                        }
+                                    }
+                                } else {
+                                    pi("Turn on & open Nexus") { scope.launch { runCatching { SamsungLocal.powerOnAndOpen(local, tv.deviceId) { note = it } }.fold({ note = it }, { note = it.message ?: it.describe() }) } }
+                                    pi("Open Nexus") { act("Nexus") { SamsungLocal.openNexus(local, tv.deviceId) } }
+                                    pi("Input / source") { act("Input") { SamsungLocal.key(local, "KEY_SOURCE", tv.deviceId) } }
+                                    pi("Mute") { act("Mute") { SamsungLocal.key(local, "KEY_MUTE", tv.deviceId) } }
+                                    pi("Turn off") { act("Power") { SamsungLocal.key(local, "KEY_POWER", tv.deviceId) } }
                                 }
-                            } else if (state?.online == true) {
-                                runCatching { SamsungLocal.key(l, "KEY_POWER", tv.deviceId) }.onFailure { note = it.message ?: it.describe() }
-                            } else {
-                                runCatching { SamsungLocal.powerOnAndOpen(l, tv.deviceId) { note = it } }.fold({ note = it }, { note = it.message ?: it.describe() })
                             }
                         }
-                    }) { Icon(Icons.Filled.PowerSettingsNew, "Power", tint = if (local != null) Nx.Cyan else Nx.Muted) }
+                    }
                     Box {
                         androidx.compose.material3.IconButton({ menu = true }) { Icon(Icons.Filled.Menu, "Menu", tint = Nx.Cyan) }
                         androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = Nx.Deep) {
                             @Composable fun item(label: String, go: () -> Unit) = androidx.compose.material3.DropdownMenuItem(text = { Text(label, color = Nx.Text) }, onClick = { menu = false; go() })
+                            item("Search on ${screen?.name ?: "the screen"}") { screen?.let { Screens.choose(it) }; nav.navigate(Routes.SEARCH) }
+                            item("Menu key") { key("menu") }
                             item("Pair a TV") { pairing = true }
                             if (screen is Screen.Pc) item("Full PC remote") { scope.launch { c.pc.switchTo(screen.cfg.key); nav.navigate(Routes.PC) } }
-                            if (screen is Screen.Tv && screen.tv.platform.contains("Samsung", true) && local == null) item("Find ${screen.name} on Wi-Fi (power & volume)") { scope.launch { val f = SamsungLocal.discover(context); if (f.isEmpty()) note = "No Samsung TV answered on this Wi-Fi." else if (f.size == 1) { SamsungLocal.link(screen.tv.deviceId, f[0]); linkTick++ } else choices = f } }
                             if (screen is Screen.Tv) item("Unpair ${screen.name}") { unpair = true }
                             if (screen is Screen.Tv && local != null) item("Forget this TV's Wi-Fi link") { SamsungLocal.unlink(screen.tv.deviceId); linkTick++ }
                         }
@@ -258,48 +277,24 @@ fun RemoteScreen() {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    val st = state
-                    // One slim line instead of a card when the screen needs waking.
-                    if (st?.online != true) {
-                        val (msg, go) = when {
-                            screen is Screen.Pc && st?.online == false -> "${screen.name} is asleep · Wake" to { act("Wake") { c.pc.wake(screen.cfg) }; note = "Wake-up sent" }
-                            screen is Screen.Tv && screen.tv.platform.contains("Samsung", true) -> (if (local != null) "TV off or Nexus closed · tap ⏻ to turn on & open" else "Tap ⏻ to find this TV on Wi-Fi for power & volume") to {}
-                            screen is Screen.Tv -> "Open Nexus on ${screen.name} with its own remote" to {}
-                            else -> null to {}
-                        }
-                        if (msg != null) Text(msg, color = Nx.Amber, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp)).background(Nx.Amber.copy(alpha = 0.12f)).nexusPress(go).padding(horizontal = 12.dp, vertical = 6.dp))
-                    }
-
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 30.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        RoundKey("Search") { Screens.choose(screen); nav.navigate(Routes.SEARCH) }
-                        RoundKey("Menu") { key("menu") }
-                        if (local != null) RoundKey("Input") { act("Input") { SamsungLocal.key(local, "KEY_SOURCE", (screen as Screen.Tv).tv.deviceId) } }
-                        else RoundKey("Info") { key("ok") }
-                        RoundKey("Nexus", accent = true) {
-                            if (local != null) act("Nexus") { SamsungLocal.openNexus(local, (screen as Screen.Tv).tv.deviceId) } else key(if (screen is Screen.Pc) "quickMenu" else "home")
-                        }
-                    }
-                    ModeToggle(touchpad) { touchpad = it; prefs.edit().putBoolean("touchpad", it).apply() }
-                    // The pad takes whatever height is left, so the page never scrolls.
+                    // The pad gets all the room there is.
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                        val h = maxHeight
+                        val k = (minOf(maxHeight, maxWidth) / 230.dp).coerceIn(0.7f, 1.5f)
                         Crossfade(touchpad, label = "surface") { tp ->
                             if (tp) Box(Modifier.fillMaxSize()) { Touchpad(onDir = { key(it) }, onOk = { key("ok") }) }
                             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                val k = (h / 220.dp).coerceIn(0.55f, 1.2f)
                                 Box(Modifier.graphicsLayer { scaleX = k; scaleY = k }) { DPad(onKey = { key(it) }) }
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 30.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         val canVol = screen is Screen.Pc || local != null
                         Rocker("VOL", enabled = canVol,
-                            up = { if (screen is Screen.Pc) key("volumeUp") else local?.let { l -> act("Volume") { SamsungLocal.key(l, "KEY_VOLUP", (screen as Screen.Tv).tv.deviceId) } } },
-                            down = { if (screen is Screen.Pc) key("volumeDown") else local?.let { l -> act("Volume") { SamsungLocal.key(l, "KEY_VOLDOWN", (screen as Screen.Tv).tv.deviceId) } } })
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            RoundKey("Back", size = 60) { key("back") }
-                            RoundKey("Home", size = 60) { key(if (screen is Screen.Pc) "quickMenu" else "home") }
+                            up = { if (screen is Screen.Pc) key("volumeUp") else local?.let { l -> act("Volume") { SamsungLocal.key(l, "KEY_VOLUP", (screen as Screen.Tv).tv.deviceId) } } ?: run { note = "Volume needs the TV found on your Wi-Fi: ⏻ › Find on Wi-Fi" } },
+                            down = { if (screen is Screen.Pc) key("volumeDown") else local?.let { l -> act("Volume") { SamsungLocal.key(l, "KEY_VOLDOWN", (screen as Screen.Tv).tv.deviceId) } } ?: run { note = "Volume needs the TV found on your Wi-Fi: ⏻ › Find on Wi-Fi" } })
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            RoundKey("Back", size = 68) { key("back") }
+                            RoundKey("Home", size = 68) { key(if (screen is Screen.Pc) "quickMenu" else "home") }
                         }
                         Rocker("SEEK",
                             up = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); act(screen.name) { Control.seekBy(c, screen, 30) } },
@@ -357,7 +352,7 @@ private fun StatusText(screen: Screen?, st: ScreenState?, checking: Boolean) {
         screen == null -> (if (checking) "Finding screens…" else "No screens paired") to Nx.Muted
         st == null -> "Connecting to ${screen.name}…" to Nx.Muted
         !st.online && screen is Screen.Pc -> "${screen.name} is off or not on this Wi-Fi" to Nx.Muted
-        !st.online -> "Nexus isn't open on ${screen.name}" to Nx.Amber
+        !st.online -> "${screen.name} is off or Nexus is closed · ⏻" to Nx.Amber
         else -> "Connected to ${screen.name}" to Nx.Lime
     }
     Text(text, color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -374,12 +369,12 @@ private fun RoundKey(label: String, size: Int = 54, accent: Boolean = false, onC
 @Composable
 private fun Rocker(label: String, enabled: Boolean = true, up: () -> Unit, down: () -> Unit, upIcon: ImageVector = Icons.Filled.Add, downIcon: ImageVector = Icons.Filled.Remove) {
     Column(
-        Modifier.width(54.dp).height(112.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF1A1A1A)).graphicsLayer { alpha = if (enabled) 1f else 0.35f },
+        Modifier.width(60.dp).height(136.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF1A1A1A)).graphicsLayer { alpha = if (enabled) 1f else 0.45f },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Box(Modifier.size(50.dp).nexusPress({ if (enabled) up() }), contentAlignment = Alignment.Center) { Icon(upIcon, "$label up", tint = Nx.Text) }
+        Box(Modifier.size(58.dp).nexusPress({ up() }), contentAlignment = Alignment.Center) { Icon(upIcon, "$label up", tint = Nx.Text) }
         Text(label, color = Nx.Muted, style = MaterialTheme.typography.labelSmall, letterSpacing = androidx.compose.ui.unit.TextUnit(1f, androidx.compose.ui.unit.TextUnitType.Sp))
-        Box(Modifier.size(50.dp).nexusPress({ if (enabled) down() }), contentAlignment = Alignment.Center) { Icon(downIcon, "$label down", tint = Nx.Text) }
+        Box(Modifier.size(58.dp).nexusPress({ down() }), contentAlignment = Alignment.Center) { Icon(downIcon, "$label down", tint = Nx.Text) }
     }
 }
 
@@ -405,7 +400,7 @@ private fun PlaybackPanel(
         val playing = st?.playing == true
         val paused = pausedLocal ?: st?.paused ?: false
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.nexusPress({ onOpen(true) })) {
-            Box(Modifier.size(44.dp, 66.dp).clip(RoundedCornerShape(6.dp)).background(Nx.Deep)) {
+            Box(Modifier.size(if (playing) 44.dp else 30.dp, if (playing) 66.dp else 44.dp).clip(RoundedCornerShape(6.dp)).background(Nx.Deep)) {
                 st?.poster?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             }
             Spacer(Modifier.width(12.dp))
@@ -421,6 +416,8 @@ private fun PlaybackPanel(
                 contentAlignment = Alignment.Center,
             ) { Icon(if (paused || !playing) Icons.Filled.PlayArrow else Icons.Filled.Pause, if (paused) "Play" else "Pause", tint = Color.White, modifier = Modifier.size(26.dp)) }
         }
+        // Nothing playing: just the one slim row, so the pad keeps the room.
+        if (playing) {
         val frac by animateFloatAsState(if (st != null && st.dur > 0) (st.pos / st.dur).toFloat().coerceIn(0f, 1f) else 0f, tween(500), label = "p")
         Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF333333))) {
             Box(Modifier.fillMaxWidth(frac).height(4.dp).background(Nx.Cyan))
@@ -430,6 +427,7 @@ private fun PlaybackPanel(
             PanelChip("Subtitles") { if (screen is Screen.Tv) onOpen(true) else onSubs("toggle") }
             PanelChip("Stop") { onStop() }
             PanelChip("10 ↻") { onSeekBy(10) }
+        }
         }
     }
 }
@@ -460,7 +458,7 @@ private fun StatusLine(screen: Screen, st: ScreenState?) {
     val (text, color) = when {
         st == null -> "Connecting…" to Nx.Muted
         !st.online && screen is Screen.Pc -> "${screen.name} is off or not on this Wi-Fi" to Nx.Muted
-        !st.online -> "Nexus isn't open on ${screen.name}" to Nx.Amber
+        !st.online -> "${screen.name} is off or Nexus is closed · ⏻" to Nx.Amber
         else -> "Connected to ${screen.name}" + (st.screenName?.let { " · $it" } ?: "") to Nx.Lime
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
