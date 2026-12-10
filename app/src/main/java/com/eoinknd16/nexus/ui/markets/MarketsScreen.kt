@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.eoinknd16.nexus.ui.markets
 
 import android.Manifest
@@ -18,6 +20,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.filled.Menu
@@ -37,6 +43,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -170,8 +181,13 @@ private fun MarketsContent() {
                 SetupPanel(prefs) { showSettings = true }
                 return@Column
             }
-            Box(Modifier.weight(1f)) {
+            var refreshing by remember { mutableStateOf(false) }
+            LaunchedEffect(reload) { if (refreshing) { kotlinx.coroutines.delay(900); refreshing = false } }
+            androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                isRefreshing = refreshing, onRefresh = { refreshing = true; reload++ }, modifier = Modifier.weight(1f),
+            ) {
                 when (section) {
+                    Section.Portfolio -> PortfolioTab(reload, onTicker = { openTicker = it }, onGroup = { openGroup = it })
                     null -> Dashboard(reload, onTicker = { openTicker = it }, onSection = { section = it })
                     Section.Picks -> PicksTab(reload, onTicker = { openTicker = it }, onLog = { draft = it })
                     Section.Watch -> WatchTab(reload, onTicker = { openTicker = it })
@@ -187,6 +203,7 @@ private fun MarketsContent() {
                     Section.Risk -> RiskTab(reload)
                 }
             }
+            BottomBar(section, onPick = { section = it }, onMenu = { uiScope.launch { drawer.open() } })
         }
     }
     }
@@ -218,12 +235,47 @@ private fun DeckHeader(hud: String, title: String, onMenu: () -> Unit, actions: 
     }
 }
 
+/** Bottom navigation, like a trading app: the pages you use most, plus the full menu. */
+@Composable
+private fun BottomBar(current: Section?, onPick: (Section?) -> Unit, onMenu: () -> Unit) {
+    val tabs = listOf(
+        Triple(null as Section?, "Home", Icons.Filled.Home),
+        Triple(Section.Picks, "Picks", Icons.Filled.AutoAwesome),
+        Triple(Section.Portfolio, "Portfolio", Icons.Filled.PieChart),
+        Triple(Section.Orders, "Orders", Icons.AutoMirrored.Filled.ReceiptLong),
+    )
+    Row(
+        Modifier.fillMaxWidth().background(Mk.Deep).border(1.dp, Mk.Line).padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceAround,
+    ) {
+        tabs.forEach { (sec, label, icon) ->
+            val on = current == sec
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { onPick(sec) }.heightIn(min = 56.dp).padding(vertical = 6.dp)
+                    .semantics { contentDescription = label },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(icon, null, tint = if (on) Mk.Cyan else Mk.Muted, modifier = Modifier.size(22.dp))
+                Text(label, color = if (on) Mk.Cyan else Mk.Muted, fontSize = 11.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+            }
+        }
+        Column(
+            Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onMenu).heightIn(min = 56.dp).padding(vertical = 6.dp)
+                .semantics { contentDescription = "More pages" },
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(Icons.Filled.Menu, null, tint = Mk.Muted, modifier = Modifier.size(22.dp))
+            Text("More", color = Mk.Muted, fontSize = 11.sp)
+        }
+    }
+}
+
 /** The full navigation: every Markets page, grouped, plus search and server settings. */
 @Composable
 private fun MarketsMenu(current: Section?, onPick: (Section?) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit) {
     val groups = listOf(
         "Trade" to listOf(Section.Picks, Section.Watch, Section.Groups, Section.Orders),
-        "Accounts" to listOf(Section.Paper, Section.Journal),
+        "Accounts" to listOf(Section.Portfolio, Section.Paper, Section.Journal),
         "Signals" to listOf(Section.Feed, Section.Hot),
         "Learn" to listOf(Section.Scorecard, Section.Learn),
         "Settings" to listOf(Section.Engine, Section.Risk),
@@ -351,12 +403,30 @@ private fun Badge(text: String, color: Color = Mk.Muted) {
 }
 
 @Composable
-internal fun Loading() = Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-    CircularProgressIndicator(color = Mk.Cyan, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+internal fun Loading() = Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // Skeleton placeholders (like real trading apps) instead of a lone spinner.
+    val t = rememberInfiniteTransition(label = "skeleton")
+    val a by t.animateFloat(0.05f, 0.14f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "a")
+    repeat(3) { i ->
+        Column(Modifier.fillMaxWidth().clip(cutShape()).background(Mk.Panel).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.fillMaxWidth(if (i == 0) 0.4f else 0.3f).height(14.dp).clip(RoundedCornerShape(4.dp)).background(Mk.Cyan.copy(alpha = a)))
+            Box(Modifier.fillMaxWidth(0.8f).height(10.dp).clip(RoundedCornerShape(4.dp)).background(Mk.Text.copy(alpha = a)))
+            Box(Modifier.fillMaxWidth(0.6f).height(10.dp).clip(RoundedCornerShape(4.dp)).background(Mk.Text.copy(alpha = a)))
+        }
+    }
 }
 
 @Composable
-internal fun ErrorText(msg: String) = Text(msg, color = Mk.Danger, modifier = Modifier.padding(16.dp))
+internal fun ErrorText(msg: String) = Row(
+    Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(12.dp)).background(Mk.Danger.copy(alpha = 0.08f))
+        .border(1.dp, Mk.Danger.copy(alpha = 0.35f), RoundedCornerShape(12.dp)).padding(14.dp),
+) {
+    Column {
+        Text(if (msg.contains("timeout", true) || msg.contains("failed to connect", true) || msg.contains("Unable to resolve", true))
+            "Couldn't reach your server (it may be busy). Pull down to try again." else msg, color = Mk.Danger, fontSize = 13.sp)
+        Text("Pull down to retry", color = Mk.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
 
 /** Last result of each loader (per call site and key), so pages open instantly with what they showed last time. */
 private val loaderCache = java.util.concurrent.ConcurrentHashMap<String, Any>()
