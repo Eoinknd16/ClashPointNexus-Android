@@ -121,7 +121,7 @@ object CommonThemeOptions {
     private fun motion(label: String, t: String) = ThemeChoice(label, null, j("""{"media":{"transition":"${t.lowercase()}"},"android":{"motion":{"screenTransition":"$t"}}}"""))
     val all = listOf(
         ThemeOption("accent", "Highlight colour", listOf(accent("Red", "#E50914"), accent("Blue", "#3D8BFF"), accent("Cyan", "#40E0FF"), accent("Green", "#3DDC97"), accent("Gold", "#D4AF37"), accent("Pink", "#FF5CA8"), accent("Purple", "#A06BFF"), accent("White", "#F5F5F7"))),
-        ThemeOption("layout", "Top of movies & TV", listOf(tv("Featured banner", "\"layout\":\"hero\"", "\"layout\":\"Hero\""), tv("Rows only", "\"layout\":\"rows\"", "\"layout\":\"Rows\""))),
+        ThemeOption("layout", "Top of movies & TV", listOf(tv("Featured banner", "\"layout\":\"hero\"", "\"layout\":\"Hero\""), tv("Rows only", "\"layout\":\"rows\"", "\"layout\":\"Rows\""), tv("Full-screen art, one row", "\"shell\":\"cinema\"", "\"layout\":\"Cinema\""))),
         ThemeOption("cards", "Cards", listOf(tv("Posters", "\"cards\":\"poster\"", "\"cards\":\"Poster\""), tv("Wide artwork", "\"cards\":\"landscape\"", "\"cards\":\"Landscape\""), tv("Compact", "\"cards\":\"compact\"", "\"cards\":\"Compact\""))),
         ThemeOption("size", "Poster size", listOf(tv("Small", "\"posterSize\":\"small\"", "\"posterWidthDp\":96"), tv("Medium", "\"posterSize\":\"medium\"", "\"posterWidthDp\":112"), tv("Large", "\"posterSize\":\"large\"", "\"posterWidthDp\":140"))),
         ThemeOption("corners", "Poster corners", listOf(tv("Square", "\"posterRadius\":0", "\"posterRadius\":0"), tv("Slight", "\"posterRadius\":6", "\"posterRadius\":6"), tv("Rounded", "\"posterRadius\":16", "\"posterRadius\":16"), tv("Round", "\"posterRadius\":26", "\"posterRadius\":26"))),
@@ -186,6 +186,7 @@ object CommunityThemes {
             tv = if (s == null || f == null) (f ?: s) else com.eoinknd16.nexus.look.TvSkin(
                 f.layout ?: s.layout, f.cards ?: s.cards, f.rowTitle ?: s.rowTitle, f.posterWidthDp ?: s.posterWidthDp,
                 f.posterRadius ?: s.posterRadius, f.showTitles ?: s.showTitles, f.showRatings ?: s.showRatings, f.showYear ?: s.showYear,
+                f.cinemaCentered ?: s.cinemaCentered, f.cinemaRowList ?: s.cinemaRowList,
             ),
         )
     }

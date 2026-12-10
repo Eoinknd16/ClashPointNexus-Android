@@ -935,6 +935,10 @@ data class TvStyle(
     val layout: TvLayout = TvLayout.Rows,
     val cards: CardStyle = CardStyle.Poster,
     val rowTitle: RowTitleStyle = RowTitleStyle.Hud,
+    /** Cinema layout: details centred over the row (else bottom-left). */
+    val cinemaCentered: Boolean = false,
+    /** Cinema layout: list every row down the right side. */
+    val cinemaRowList: Boolean = false,
 )
 
 @Serializable
