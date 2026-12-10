@@ -213,12 +213,13 @@ fun TvScreen() {
 
     NexusBackdrop(intensity = 0.55f) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            val ctxBack = androidx.compose.ui.platform.LocalContext.current
             // Clean header: title, search, and everything else tucked into the menu.
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                androidx.compose.material3.IconButton({ nav.popBackStack() }) { androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Nx.Cyan) }
+                androidx.compose.material3.IconButton({ com.eoinknd16.nexus.ui.goBack(nav, ctxBack) }) { androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Nx.Cyan) }
                 Text(if (editing) "Edit rows" else "Movies & TV", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Nx.Text, modifier = Modifier.weight(1f))
                 if (editing) {
                     androidx.compose.material3.TextButton({ editing = false }) { Text("Done", color = Nx.Lime, fontWeight = FontWeight.Bold) }

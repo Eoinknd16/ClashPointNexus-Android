@@ -80,12 +80,13 @@ object Routes {
 @Composable
 fun ScreenHeader(title: String, subtitle: String? = null, actions: @Composable () -> Unit = {}) {
     val nav = LocalNav.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(40.dp).nexusPress({ nav.popBackStack() }).clip(nexusShape(0.57f)).background(Nx.Cyan.copy(alpha = 0.08f)),
+            Modifier.size(40.dp).nexusPress({ goBack(nav, ctx) }).clip(nexusShape(0.57f)).background(Nx.Cyan.copy(alpha = 0.08f)),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Nx.Cyan) }
         Spacer(Modifier.width(12.dp))
@@ -186,4 +187,17 @@ fun NightVeil() {
     androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.fillMaxSize()) {
         drawRect(androidx.compose.ui.graphics.Color(0xFF140A02).copy(alpha = a))
     }
+}
+
+
+/**
+ * The on-screen back arrow: one screen back, or, on the first screen of a section that runs as its own
+ * card in Recents (Remote, Settings, Movies & TV…), back to where you came from.
+ */
+fun goBack(nav: androidx.navigation.NavController, context: android.content.Context) {
+    if (nav.popBackStack()) return
+    var c: android.content.Context? = context
+    while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+    val a = c as? android.app.Activity ?: return
+    if (a is com.eoinknd16.nexus.SectionActivity) a.moveTaskToBack(true) else a.finish()
 }
