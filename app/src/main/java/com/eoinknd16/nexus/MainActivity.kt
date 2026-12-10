@@ -101,8 +101,13 @@ open class MainActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    /** Where this window is, so coming back to it puts the right theme back (sections share one look state). */
+    private var currentRoute: String? = null
+    private fun isMediaRoute(r: String?) = com.eoinknd16.nexus.ui.fx.TvMode.enabled || r == Routes.TV || r == Routes.DETAIL || r == Routes.SEARCH || r == Routes.PLAYER
+
     override fun onResume() {
         super.onResume()
+        com.eoinknd16.nexus.look.LookState.setMedia(isMediaRoute(currentRoute ?: startRoute))
         // Wallpaper may have changed while we were away: re-read its colours.
         com.eoinknd16.nexus.look.WallpaperColours.load(this)
         com.eoinknd16.nexus.look.LookState.wallpaperChanged()
@@ -145,9 +150,8 @@ open class MainActivity : ComponentActivity() {
                     nav.addOnDestinationChangedListener { _, dest, args ->
                         // Movies & TV screens can wear their own theme.
                         val r = dest.route
-                        com.eoinknd16.nexus.look.LookState.setMedia(
-                            com.eoinknd16.nexus.ui.fx.TvMode.enabled || r == Routes.TV || r == Routes.DETAIL || r == Routes.SEARCH || r == Routes.PLAYER,
-                        )
+                        currentRoute = r
+                        com.eoinknd16.nexus.look.LookState.setMedia(isMediaRoute(r))
                         com.eoinknd16.nexus.support.Support.screen = (dest.route ?: "?") + (args?.getString("id")?.let { " $it" } ?: "")
                         // Big sections open as their own app in Recents, so the recents button switches between them.
                         if (r != null && r != startRoute && SectionActivity.opensSeparately(r)) {

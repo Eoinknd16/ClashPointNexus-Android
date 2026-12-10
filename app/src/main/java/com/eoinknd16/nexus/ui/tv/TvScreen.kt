@@ -1,5 +1,9 @@
 package com.eoinknd16.nexus.ui.tv
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -206,18 +210,41 @@ fun TvScreen() {
 
     NexusBackdrop(intensity = 0.55f) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            ScreenHeader("TV", "${addons.count { "stream" in it.resources }} stream addons") {
-                HeaderIcon(if (editing) Icons.Filled.Check else Icons.Filled.Edit, if (editing) "Done" else "Edit rows", if (editing) Nx.Lime else Nx.Cyan) { editing = !editing }
-                if (!com.eoinknd16.nexus.ui.fx.TvMode.enabled) HeaderIcon(Icons.Filled.SettingsRemote, "Remote") { nav.navigate(Routes.TV_REMOTE) }
-                HeaderIcon(Icons.Filled.Search, "Search") { nav.navigate(Routes.SEARCH) }
-                HeaderIcon(Icons.Filled.Extension, "Addons") { nav.navigate(Routes.ADDONS) }
-                HeaderIcon(Icons.Filled.Settings, "Settings") { nav.navigate(Routes.SETTINGS) }
+            // Clean header: title, search, and everything else tucked into the menu.
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.IconButton({ nav.popBackStack() }) { androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Nx.Text) }
+                Text(if (editing) "Edit rows" else "Movies & TV", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Nx.Text, modifier = Modifier.weight(1f))
+                if (editing) {
+                    androidx.compose.material3.TextButton({ editing = false }) { Text("Done", color = Nx.Lime, fontWeight = FontWeight.Bold) }
+                } else {
+                    androidx.compose.material3.IconButton({ nav.navigate(Routes.SEARCH) }) { androidx.compose.material3.Icon(Icons.Filled.Search, "Search", tint = Nx.Text) }
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        androidx.compose.material3.IconButton({ menu = true }) { androidx.compose.material3.Icon(Icons.Filled.Menu, "Menu", tint = Nx.Text) }
+                        androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = Nx.Deep) {
+                            @Composable fun item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, go: () -> Unit) =
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(label, color = Nx.Text) },
+                                    leadingIcon = { androidx.compose.material3.Icon(icon, null, tint = Nx.Cyan) },
+                                    onClick = { menu = false; go() },
+                                )
+                            if (!com.eoinknd16.nexus.ui.fx.TvMode.enabled) item("Remote", Icons.Filled.SettingsRemote) { nav.navigate(Routes.TV_REMOTE) }
+                            item("Edit rows", Icons.Filled.Edit) { editing = true }
+                            item("Themes", Icons.Filled.Palette) { nav.navigate(Routes.THEMES) }
+                            item("Addons (${addons.count { "stream" in it.resources }} for streams)", Icons.Filled.Extension) { nav.navigate(Routes.ADDONS) }
+                            item("Settings", Icons.Filled.Settings) { nav.navigate(Routes.SETTINGS) }
+                        }
+                    }
+                }
             }
             // New version on GitHub: same banner as the phone home screen, remote-friendly.
             Box(Modifier.padding(horizontal = 16.dp)) { com.eoinknd16.nexus.ui.update.UpdateBanner() }
             Row(
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 visibleTypes.forEach { t ->
                     val hidden = t.name in tv.hiddenTypes
@@ -318,19 +345,18 @@ private fun progressItems(entries: List<WatchProgress>): List<CatalogItem> =
 
 @Composable
 private fun TabPill(label: String, selected: Boolean, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
-    val shape = nexusShape(0.57f)
-    Text(
-        hud(label),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold,
-        color = if (selected) Nx.Void else Nx.Cyan,
-        modifier = modifier
-            .nexusPress(onClick, onLongClick)
-            .clip(shape)
-            .background(if (selected) Nx.Cyan else Nx.Cyan.copy(alpha = 0.08f))
-            .border(1.dp, Nx.CyanDim, shape)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-    )
+    // Plain text tabs with a sliding-in underline: quieter than boxed pills.
+    val line by androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f, androidx.compose.animation.core.tween(220), label = "tab")
+    Column(modifier.nexusPress(onClick, onLongClick).padding(horizontal = 6.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            label,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) Nx.Text else Nx.Muted,
+        )
+        Spacer(Modifier.height(5.dp))
+        Box(Modifier.width(28.dp * line).height(3.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).background(Nx.Cyan))
+    }
 }
 
 @Composable
