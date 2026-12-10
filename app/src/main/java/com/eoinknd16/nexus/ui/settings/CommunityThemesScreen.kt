@@ -158,7 +158,11 @@ object CommunityThemes {
     /** [t] with the picked choices (index per option id) laid over it. */
     fun tuned(t: CommunityTheme, picks: Map<String, Int>): CommunityTheme {
         var o: JsonObject = t.raw
-        (t.options + CommonThemeOptions.all).forEach { opt -> picks[opt.id]?.let { opt.choices.getOrNull(it) }?.let { o = merge(o, it.patch) as JsonObject } }
+        (t.options + CommonThemeOptions.all).forEach { opt -> picks[opt.id]?.let { opt.choices.getOrNull(it) }?.let { ch ->
+            // Themes without a full Android part get only the shared fields (else half a palette would replace theirs).
+            val patch = if (t.raw["android"] == null) JsonObject(ch.patch - "android") else ch.patch
+            o = merge(o, patch) as JsonObject
+        } }
         return parse(o) ?: t
     }
 
