@@ -129,7 +129,7 @@ fun CustomizeScreen() {
     NexusBackdrop(intensity = 0.5f) {
         Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
             var showPreview by rememberSaveable { mutableStateOf(true) }
-            ScreenHeader(openSection ?: "Customise", if (openSection == null) "Preset: ${look.presetName}" else "Changes apply as you go") {
+            ScreenHeader(openSection ?: "Settings", if (openSection == null) "Nexus ${com.eoinknd16.nexus.BuildConfig.VERSION_NAME} · everything in one place" else "Changes apply as you go") {
                 if (canUndo) {
                     Text(
                         hud("Undo"), style = MaterialTheme.typography.labelMedium, color = Nx.Amber,
@@ -163,39 +163,27 @@ fun CustomizeScreen() {
             Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 8.dp)) {
 
                 if (mode == SectionMode.Index) {
-                // ---- Home layout shortcut ----
-                HoloPanel(Modifier.fillMaxWidth(), accent = Nx.Amber) {
-                    Text("Home screen layout", style = MaterialTheme.typography.titleMedium, color = Nx.Text)
-                    Text(
-                        "Add, move and set up blocks, tiles, folders, pages and the tray. Long-press empty space on home does the same.",
-                        style = MaterialTheme.typography.bodyMedium, color = Nx.Muted,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    NexusButton("Edit home screen", icon = Icons.Filled.Edit, accent = Nx.Amber, filled = true) {
-                        c.homeEditRequest.value = true
-                        nav.popBackStack(Routes.HOME, inclusive = false)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                HoloPanel(Modifier.fillMaxWidth(), accent = Nx.Lime) {
-                    Text("Saved setups", style = MaterialTheme.typography.titleMedium, color = Nx.Text)
-                    Text(
-                        "Save your whole home screen under a name and switch between setups. Loading one saves what you had first, and Nexus keeps automatic backups too.",
-                        style = MaterialTheme.typography.bodyMedium, color = Nx.Muted,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    NexusButton("Saved setups", icon = Icons.Filled.Edit, accent = Nx.Lime, filled = true) { nav.navigate(Routes.SETUPS) }
-                }
-                Spacer(Modifier.height(10.dp))
-                HoloPanel(Modifier.fillMaxWidth(), accent = Nx.Magenta) {
-                    Text("Community themes", style = MaterialTheme.typography.titleMedium, color = Nx.Text)
-                    Text("Themes made by Nexus users, the same ones the PC and TV apps have. Apply one in a tap, or share your own look.", style = MaterialTheme.typography.bodyMedium, color = Nx.Muted)
-                    Spacer(Modifier.height(10.dp))
-                    NexusButton("Browse themes", icon = Icons.Filled.Edit, accent = Nx.Magenta, filled = true) { nav.navigate(Routes.THEMES) }
+                // The things people reach for most, one tap each.
+                val tvFlavour = com.eoinknd16.nexus.BuildConfig.FLAVOR == "tv"
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickTile("Themes", Icons.Filled.Edit, Nx.Magenta, Modifier.weight(1f)) { nav.navigate(Routes.THEMES) }
+                    if (!tvFlavour) QuickTile("Edit home", Icons.Filled.Edit, Nx.Amber, Modifier.weight(1f)) { c.homeEditRequest.value = true; nav.popBackStack(Routes.HOME, inclusive = false) }
+                    if (!tvFlavour) QuickTile("Remote", Icons.Filled.Edit, Nx.Cyan, Modifier.weight(1f)) { nav.navigate(Routes.TV_REMOTE) }
+                    QuickTile("Addons", Icons.Filled.Edit, Nx.Lime, Modifier.weight(1f)) { nav.navigate(Routes.ADDONS) }
                 }
                 }
 
-                Section("Presets", "Current: ${look.presetName}", icon = androidx.compose.material.icons.Icons.Filled.AutoAwesome, heading = "Style", searchable = false, keywords = "theme style preset") {
+                // ---- Look & feel ----
+                Section("Themes", LookState.base.mediaSkin?.let { "${look.presetName} · movies & TV: ${it.name}" } ?: look.presetName, icon = androidx.compose.material.icons.Icons.Filled.Style, heading = "Look & feel", searchable = false, keywords = "theme community share skin store") {
+                    Hint("Full themes change colours, fonts, shapes, motion and the movies & TV layout. You can use one on home and another in movies & TV.")
+                    Spacer(Modifier.height(8.dp))
+                    NexusButton("Browse themes", accent = Nx.Magenta, filled = true) { nav.navigate(Routes.THEMES) }
+                    if (LookState.base.mediaSkin != null) {
+                        Spacer(Modifier.height(8.dp))
+                        NexusButton("Use the same theme in movies & TV") { edit("Theme") { it.copy(mediaSkin = null) } }
+                    }
+                }
+                Section("Presets", "Current: ${look.presetName}", icon = androidx.compose.material.icons.Icons.Filled.AutoAwesome, searchable = false, keywords = "theme style preset") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Presets.all.forEach { p ->
                             val preview = p.apply(look)
@@ -327,7 +315,12 @@ fun CustomizeScreen() {
 
                 Section("Gestures", "Swipes, double-tap and where they start", icon = androidx.compose.material.icons.Icons.Filled.Swipe, searchable = false, keywords = "swipe up down left right double tap pinch zone edge drawer notifications", onReset = { edit(undoLabel = "Gestures reset") { it.copy(gestures = com.eoinknd16.nexus.look.Gestures()) } }) { GestureSettings() }
 
-                Section("Home screen", "${look.home.fit.label} · ${look.home.blockSpacingDp.roundToInt()}dp spacing", icon = androidx.compose.material.icons.Icons.Filled.Home, heading = "Home") {
+                Section("Saved setups", "Switch between whole home screens", icon = androidx.compose.material.icons.Icons.Filled.Bookmarks, heading = "Home screen", searchable = false, keywords = "save load backup layout setup") {
+                    Hint("Save your whole home screen under a name and switch between setups. Loading one saves what you had first.")
+                    Spacer(Modifier.height(8.dp))
+                    NexusButton("Open saved setups", accent = Nx.Lime, filled = true) { nav.navigate(Routes.SETUPS) }
+                }
+                Section("Home screen", "${look.home.fit.label} · ${look.home.blockSpacingDp.roundToInt()}dp spacing", icon = androidx.compose.material.icons.Icons.Filled.Home) {
                     val h = look.home
                     ChoiceRow(
                         "Fitting to the screen", com.eoinknd16.nexus.look.FitMode.entries, h.fit, { it.label },
@@ -376,8 +369,13 @@ fun CustomizeScreen() {
                     ToggleRow("Open keyboard straight away", d.autoFocusSearch) { v -> edit { it.copy(drawer = d.copy(autoFocusSearch = v)) } }
                 }
 
-                Section("TV", "${look.tv.board.label} · ${look.tv.posterWidthDp.roundToInt()}dp posters", icon = androidx.compose.material.icons.Icons.Filled.Movie, heading = "Media") {
-                    val t = look.tv
+                Section("Movies & TV layout", "${look.tv.layout.label} · ${look.tv.cards.label}", icon = androidx.compose.material.icons.Icons.Filled.Movie, heading = "Movies & TV", keywords = "tv rows posters banner cards board") {
+                    val t = LookState.base.tv
+                    ChoiceRow("Top of the screen", com.eoinknd16.nexus.look.TvLayout.entries, t.layout, { it.label }) { v -> edit { it.copy(tv = t.copy(layout = v)) } }
+                    ChoiceRow("Cards", com.eoinknd16.nexus.look.CardStyle.entries, t.cards, { it.label }) { v -> edit { it.copy(tv = t.copy(cards = v)) } }
+                    ChoiceRow("Row headings", com.eoinknd16.nexus.look.RowTitleStyle.entries, t.rowTitle, { it.label }) { v -> edit { it.copy(tv = t.copy(rowTitle = v)) } }
+                    SliderRow("Poster corners", t.posterRadius.coerceAtLeast(0f), 0f..28f, { if (t.posterRadius < 0) "Theme" else "${it.roundToInt()}dp" }) { v -> edit { it.copy(tv = t.copy(posterRadius = v)) } }
+                    if (LookState.base.mediaSkin != null) Hint("Movies & TV has its own theme right now; its layout wins. Change it in Themes.")
                     ChoiceRow("Board", BoardMode.entries, t.board, { it.label }) { v -> edit { it.copy(tv = t.copy(board = v)) } }
                     SliderRow("Poster size", t.posterWidthDp, 80f..180f, { "${it.roundToInt()}dp" }) { v -> edit { it.copy(tv = t.copy(posterWidthDp = v)) } }
                     ToggleRow("Titles under posters", t.showTitles) { v -> edit { it.copy(tv = t.copy(showTitles = v)) } }
@@ -410,7 +408,51 @@ fun CustomizeScreen() {
                     ToggleRow("Source name in the player", p.showSourceBadge) { v -> edit { it.copy(player = p.copy(showSourceBadge = v)) } }
                 }
 
-                Section("Weather", look.weather.city.ifBlank { "No location set" }, icon = androidx.compose.material.icons.Icons.Filled.Cloud, heading = "Other", searchable = false, keywords = "location city temperature celsius fahrenheit units") { WeatherSettings() }
+                Section("Addons", "Where shows and movies come from", icon = androidx.compose.material.icons.Icons.Filled.Extension, searchable = false, keywords = "addon stream catalog torrentio") {
+                    Hint("Add, remove and order the addons that find streams and fill your rows.")
+                    Spacer(Modifier.height(8.dp))
+                    NexusButton("Manage addons", accent = Nx.Lime, filled = true) { nav.navigate(Routes.ADDONS) }
+                }
+                Section("Stremio account", "Sync library, progress and addons", icon = androidx.compose.material.icons.Icons.Filled.Sync, searchable = false, keywords = "stremio login library sync continue watching") { StremioSection() }
+
+                // ---- Devices ----
+                Section("Living-room PC", "Pair, wake and control your PC", icon = androidx.compose.material.icons.Icons.Filled.Computer, heading = "Devices", searchable = false, keywords = "pc link pair wake lan") { PcSection() }
+                if (com.eoinknd16.nexus.BuildConfig.FLAVOR != "tv") {
+                    Section("Remote & TVs", "Control every Nexus screen from here", icon = androidx.compose.material.icons.Icons.Filled.SettingsRemote, searchable = false, keywords = "remote pair tv samsung fire cast") {
+                        Hint("One remote for your PC, Samsung TV and Fire TV. Pair TVs, turn a Samsung on and open Nexus, cast and control what's playing.")
+                        Spacer(Modifier.height(8.dp))
+                        NexusButton("Open remote", accent = Nx.Cyan, filled = true) { nav.navigate(Routes.TV_REMOTE) }
+                    }
+                    Section("Family TVs", "Help the family's TVs remotely", icon = androidx.compose.material.icons.Icons.Filled.Tv, searchable = false, keywords = "support family parents fix remote help") {
+                        Hint("See and fix the family's Fire TV and Samsung TV apps: status, problems, messages, addons, remote control.")
+                        Spacer(Modifier.height(8.dp))
+                        NexusButton("Open Family TVs", accent = Nx.Lime, filled = true) { nav.navigate(Routes.FAMILY_TVS) }
+                    }
+                } else {
+                    Section("Control from your phone", "Pair this TV with Nexus on a phone", icon = androidx.compose.material.icons.Icons.Filled.SettingsRemote, searchable = false, keywords = "pair phone code remote") {
+                        var code by remember { mutableStateOf<String?>(null) }
+                        val pairScope = androidx.compose.runtime.rememberCoroutineScope()
+                        Hint("In Nexus on your phone open Remote, choose Pair a TV and type this code.")
+                        code?.let { Text(it, style = MaterialTheme.typography.displayMedium, color = Nx.Lime, modifier = Modifier.padding(vertical = 8.dp)) }
+                        NexusButton("Show a pairing code", accent = Nx.Lime, filled = true) {
+                            code = "…"
+                            pairScope.launch { code = runCatching { com.eoinknd16.nexus.support.Support.pairCode(context.applicationContext).let { it.take(3) + " " + it.drop(3) } }.getOrElse { "Couldn't get a code" } }
+                        }
+                    }
+                }
+
+                // ---- Assistant & system ----
+                Section("Ask Nexus (AI)", "The assistant in search", icon = androidx.compose.material.icons.Icons.Filled.AutoAwesome, heading = "Assistant & system", searchable = false, keywords = "ai claude gemini assistant ask") { AiSection() }
+                Section("Updates", "Nexus ${com.eoinknd16.nexus.BuildConfig.VERSION_NAME}", icon = androidx.compose.material.icons.Icons.Filled.SystemUpdate, searchable = false, keywords = "update version download") { com.eoinknd16.nexus.ui.update.UpdateSection() }
+                if (com.eoinknd16.nexus.BuildConfig.FLAVOR != "tv") Section("Use as home screen", "Make Nexus your launcher", icon = androidx.compose.material.icons.Icons.Filled.Home, searchable = false, keywords = "launcher default home app") {
+                    Hint("Android asks which home app to use: pick Nexus. Switch back the same way any time.")
+                    Spacer(Modifier.height(8.dp))
+                    NexusButton("Set as home app") {
+                        runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_HOME_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            .onFailure { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    }
+                }
+                Section("Weather", look.weather.city.ifBlank { "No location set" }, icon = androidx.compose.material.icons.Icons.Filled.Cloud, searchable = false, keywords = "location city temperature celsius fahrenheit units") { WeatherSettings() }
 
                 Section("Backup & share", "Copy, paste or share your whole setup", icon = androidx.compose.material.icons.Icons.Filled.Backup, searchable = false, keywords = "export import restore copy paste share") { BackupSettings(context) }
 
@@ -657,5 +699,18 @@ private fun GestureRow(title: String, binding: com.eoinknd16.nexus.look.GestureB
                 { if (it == com.eoinknd16.nexus.look.GestureZone.Edge) "Only $edgeLabel" else "Anywhere" },
             ) { onChange(binding.copy(zone = it)) }
         }
+    }
+}
+
+
+@Composable
+private fun QuickTile(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, accent: androidx.compose.ui.graphics.Color, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(com.eoinknd16.nexus.ui.fx.nexusShape(0.5f)).background(accent.copy(alpha = 0.12f)).nexusPress(onClick).padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        androidx.compose.material3.Icon(icon, null, tint = accent)
+        Spacer(Modifier.height(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Nx.Text, maxLines = 1)
     }
 }

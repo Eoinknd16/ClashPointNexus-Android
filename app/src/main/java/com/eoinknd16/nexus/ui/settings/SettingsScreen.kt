@@ -187,7 +187,7 @@ fun SettingsScreen() {
 // ---- Living room PC -----------------------------------------------------------------
 
 @Composable
-private fun PcSection() {
+internal fun PcSection() {
     val c = appContainer()
     val scope = rememberCoroutineScope()
     val pc by c.pcStore.state.collectAsStateWithLifecycle()
@@ -414,7 +414,7 @@ private fun ManualPair(onStatus: (String?) -> Unit) {
 // ---- Stremio --------------------------------------------------------------------
 
 @Composable
-private fun StremioSection() {
+internal fun StremioSection() {
     val c = appContainer()
     val scope = rememberCoroutineScope()
     val account by c.media.account.collectAsStateWithLifecycle()
@@ -551,7 +551,7 @@ private fun PasswordField(label: String, value: String, onChange: (String) -> Un
 
 /** "Ask Nexus": the phone's built-in AI (default) or your own Claude API key. */
 @Composable
-private fun AiSection() {
+internal fun AiSection() {
     val c = appContainer()
     val scope = rememberCoroutineScope()
     val ai by c.aiPrefs.state.collectAsStateWithLifecycle()
