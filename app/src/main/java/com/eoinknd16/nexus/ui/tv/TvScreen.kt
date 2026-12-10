@@ -218,15 +218,15 @@ fun TvScreen() {
                 Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                androidx.compose.material3.IconButton({ nav.popBackStack() }) { androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Nx.Text) }
+                androidx.compose.material3.IconButton({ nav.popBackStack() }) { androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Nx.Cyan) }
                 Text(if (editing) "Edit rows" else "Movies & TV", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Nx.Text, modifier = Modifier.weight(1f))
                 if (editing) {
                     androidx.compose.material3.TextButton({ editing = false }) { Text("Done", color = Nx.Lime, fontWeight = FontWeight.Bold) }
                 } else {
-                    androidx.compose.material3.IconButton({ nav.navigate(Routes.SEARCH) }) { androidx.compose.material3.Icon(Icons.Filled.Search, "Search", tint = Nx.Text) }
+                    androidx.compose.material3.IconButton({ nav.navigate(Routes.SEARCH) }) { androidx.compose.material3.Icon(Icons.Filled.Search, "Search", tint = Nx.Cyan) }
                     var menu by remember { mutableStateOf(false) }
                     Box {
-                        androidx.compose.material3.IconButton({ menu = true }) { androidx.compose.material3.Icon(Icons.Filled.Menu, "Menu", tint = Nx.Text) }
+                        androidx.compose.material3.IconButton({ menu = true }) { androidx.compose.material3.Icon(Icons.Filled.Menu, "Menu", tint = Nx.Cyan) }
                         androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = Nx.Deep) {
                             @Composable fun item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, go: () -> Unit) =
                                 androidx.compose.material3.DropdownMenuItem(
@@ -355,7 +355,7 @@ private fun TabPill(label: String, selected: Boolean, modifier: Modifier = Modif
             label,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) Nx.Text else Nx.Muted,
+            color = if (selected) Nx.Cyan else Nx.Muted,
         )
         Spacer(Modifier.height(5.dp))
         Box(Modifier.width(28.dp * line).height(3.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).background(Nx.Cyan))
