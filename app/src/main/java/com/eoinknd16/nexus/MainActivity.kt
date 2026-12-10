@@ -189,7 +189,7 @@ open class MainActivity : ComponentActivity() {
                         }
                         composable(Routes.PLAYER) { PlayerScreen() }
                         composable(Routes.PC) { PcScreen() }
-                        composable(Routes.SETTINGS) { SettingsScreen() }
+                        composable(Routes.SETTINGS) { com.eoinknd16.nexus.ui.settings.CustomizeScreen() }
                         composable(Routes.ADDONS) { AddonsScreen() }
                         composable(Routes.CUSTOMIZE) { CustomizeScreen() }
                         composable(Routes.SPOTIFY) { com.eoinknd16.nexus.ui.spotify.SpotifyScreen() }
