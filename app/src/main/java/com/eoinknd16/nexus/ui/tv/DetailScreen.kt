@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,6 +84,18 @@ fun DetailScreen(type: CatalogType, id: String) {
     val state by vm.state.collectAsStateWithLifecycle()
     val progress by vm.progress.collectAsStateWithLifecycle()
     val watchedIds by com.eoinknd16.nexus.media.Watched.ids.collectAsStateWithLifecycle()
+    // Long-press an episode: its info card, with Play and Sources.
+    var infoEp by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Episode?>(null) }
+    infoEp?.let { ep ->
+        EpisodeInfo(
+            ep = ep, show = state.meta?.item?.name.orEmpty(), watched = ep.id in watchedIds,
+            progress = progress?.takeIf { it.episodeId == ep.id },
+            onDismiss = { infoEp = null },
+            onPlay = { infoEp = null; if (autoPlay) vm.play(ep, startPlayer) else vm.openSources(ep) },
+            onSources = { infoEp = null; vm.openSources(ep) },
+            onToggleWatched = { if (ep.id in watchedIds) com.eoinknd16.nexus.media.Watched.unmark(ep.id) else com.eoinknd16.nexus.media.Watched.mark(ep.id) },
+        )
+    }
     val inLibrary by vm.inLibrary.collectAsStateWithLifecycle()
     val pcLinked by vm.pcPaired.collectAsStateWithLifecycle()
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -186,7 +199,7 @@ fun DetailScreen(type: CatalogType, id: String) {
                                 watched = ep.id in watchedIds,
                                 progress = progress?.takeIf { it.episodeId == ep.id },
                                 onPlay = { if (autoPlay) vm.play(ep, startPlayer) else vm.openSources(ep) },
-                                onSources = { vm.openSources(ep) },
+                                onSources = { infoEp = ep },
                             )
                         }
                     }
@@ -472,7 +485,7 @@ internal fun airDate(released: String?): Pair<String, Boolean>? {
     val date = at.atZone(java.time.ZoneId.systemDefault()).toLocalDate()
     val text = date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy"))
     val future = at.isAfter(java.time.Instant.now())
-    return (if (future) "Airs " else "Aired ") to future
+    return (if (future) "Airs $text" else "Aired $text") to future
 }
 
 @Composable
@@ -481,4 +494,44 @@ internal fun WatchedTick(modifier: Modifier = Modifier) {
         modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Nx.Lime),
         contentAlignment = Alignment.Center,
     ) { Icon(androidx.compose.material.icons.Icons.Filled.Check, "Watched", tint = Color(0xFF06120A), modifier = Modifier.size(16.dp)) }
+}
+
+
+@Composable
+private fun EpisodeInfo(
+    ep: Episode, show: String, watched: Boolean, progress: WatchProgress?,
+    onDismiss: () -> Unit, onPlay: () -> Unit, onSources: () -> Unit, onToggleWatched: () -> Unit,
+) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(nexusShape(1f)).background(Nx.Deep)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+        ) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+                AsyncImage(ep.thumbnail, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.5f to Color.Transparent, 1f to Nx.Deep)))
+                if (watched) WatchedTick(Modifier.align(Alignment.TopEnd).padding(10.dp))
+                if (progress != null && !watched) GlowProgress(progress.fraction, Modifier.fillMaxWidth().align(Alignment.BottomCenter))
+            }
+            Column(Modifier.padding(18.dp)) {
+                Text("$show · Season ${ep.season}, episode ${ep.episode}", style = MaterialTheme.typography.labelMedium, color = Nx.Cyan)
+                Spacer(Modifier.height(4.dp))
+                Text(ep.name, style = MaterialTheme.typography.headlineSmall, color = Nx.Text)
+                airDate(ep.released)?.let { (label, future) ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(label, style = MaterialTheme.typography.bodyMedium, color = if (future) Nx.Amber else Nx.Muted)
+                }
+                if (watched) Text("✓ Watched", style = MaterialTheme.typography.labelLarge, color = Nx.Lime, modifier = Modifier.padding(top = 4.dp))
+                else if (progress != null) Text("${(progress.fraction * 100).toInt()}% watched", style = MaterialTheme.typography.labelLarge, color = Nx.Amber, modifier = Modifier.padding(top = 4.dp))
+                ep.overview?.let { Spacer(Modifier.height(10.dp)); Text(it, style = MaterialTheme.typography.bodyMedium, color = Nx.Text.copy(alpha = 0.85f)) }
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NexusButton(if (progress != null && !watched) "▶  Resume" else "▶  Play", filled = true, modifier = Modifier.weight(1f)) { onPlay() }
+                    NexusButton("Sources", modifier = Modifier.weight(1f)) { onSources() }
+                }
+                Spacer(Modifier.height(8.dp))
+                NexusButton(if (watched) "Mark as not watched" else "Mark as watched", accent = Nx.Lime, modifier = Modifier.fillMaxWidth()) { onToggleWatched() }
+            }
+        }
+    }
 }
