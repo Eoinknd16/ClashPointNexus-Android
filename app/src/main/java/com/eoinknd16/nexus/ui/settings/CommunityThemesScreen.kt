@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -88,7 +89,49 @@ data class CommunityTheme(
     val media: JsonObject? = null,
     /** The full Android theme (colours, type, shapes, motion, layout), if the theme has one. */
     val android: JsonObject? = null,
-)
+    /** The theme exactly as published (options patch this). */
+    val raw: JsonObject = JsonObject(emptyMap()),
+) {
+    /** The theme's own variants, from its "options". */
+    val options: List<ThemeOption> get() = (raw["options"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { ThemeOption.from(it) } ?: emptyList()
+}
+
+data class ThemeChoice(val label: String, val swatch: String?, val patch: JsonObject)
+data class ThemeOption(val id: String, val label: String, val choices: List<ThemeChoice>) {
+    companion object {
+        fun from(e: kotlinx.serialization.json.JsonElement): ThemeOption? {
+            val o = e as? JsonObject ?: return null
+            fun s(x: JsonObject, k: String) = (x[k] as? JsonPrimitive)?.contentOrNull
+            val choices = (o["choices"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { c ->
+                val co = c as? JsonObject ?: return@mapNotNull null
+                ThemeChoice(s(co, "label") ?: return@mapNotNull null, s(co, "swatch"), co["patch"] as? JsonObject ?: JsonObject(emptyMap()))
+            } ?: return null
+            return ThemeOption(s(o, "id") ?: return null, s(o, "label") ?: "", choices)
+        }
+    }
+}
+
+/** Options every theme gets (they set both the shared fields and the full Android theme). */
+object CommonThemeOptions {
+    private fun j(s: String) = Http.json.parseToJsonElement(s).jsonObject
+    private fun accent(label: String, hex: String) = ThemeChoice(label, hex, j("""{"colors":{"accent":"$hex"},"android":{"palette":{"accent":"$hex"}}}"""))
+    private fun tv(label: String, media: String, tv: String) = ThemeChoice(label, null, j("""{"media":{$media},"android":{"tv":{$tv}}}"""))
+    private fun font(label: String, f: String) = ThemeChoice(label, null, j("""{"font":"$f","android":{"fonts":{"heading":"$f","body":"$f"}}}"""))
+    private fun bg(label: String, style: String) = ThemeChoice(label, null, j("""{"backdrop":"${style.lowercase()}","android":{"backdrop":{"style":"$style"}}}"""))
+    private fun motion(label: String, t: String) = ThemeChoice(label, null, j("""{"media":{"transition":"${t.lowercase()}"},"android":{"motion":{"screenTransition":"$t"}}}"""))
+    val all = listOf(
+        ThemeOption("accent", "Highlight colour", listOf(accent("Red", "#E50914"), accent("Blue", "#3D8BFF"), accent("Cyan", "#40E0FF"), accent("Green", "#3DDC97"), accent("Gold", "#D4AF37"), accent("Pink", "#FF5CA8"), accent("Purple", "#A06BFF"), accent("White", "#F5F5F7"))),
+        ThemeOption("layout", "Top of movies & TV", listOf(tv("Featured banner", "\"layout\":\"hero\"", "\"layout\":\"Hero\""), tv("Rows only", "\"layout\":\"rows\"", "\"layout\":\"Rows\""))),
+        ThemeOption("cards", "Cards", listOf(tv("Posters", "\"cards\":\"poster\"", "\"cards\":\"Poster\""), tv("Wide artwork", "\"cards\":\"landscape\"", "\"cards\":\"Landscape\""), tv("Compact", "\"cards\":\"compact\"", "\"cards\":\"Compact\""))),
+        ThemeOption("size", "Poster size", listOf(tv("Small", "\"posterSize\":\"small\"", "\"posterWidthDp\":96"), tv("Medium", "\"posterSize\":\"medium\"", "\"posterWidthDp\":112"), tv("Large", "\"posterSize\":\"large\"", "\"posterWidthDp\":140"))),
+        ThemeOption("corners", "Poster corners", listOf(tv("Square", "\"posterRadius\":0", "\"posterRadius\":0"), tv("Slight", "\"posterRadius\":6", "\"posterRadius\":6"), tv("Rounded", "\"posterRadius\":16", "\"posterRadius\":16"), tv("Round", "\"posterRadius\":26", "\"posterRadius\":26"))),
+        ThemeOption("titles", "Titles under posters", listOf(tv("Show", "\"titles\":true", "\"showTitles\":true"), tv("Hide", "\"titles\":false", "\"showTitles\":false"))),
+        ThemeOption("headings", "Row headings", listOf(tv("Bold", "\"rowTitle\":\"bold\"", "\"rowTitle\":\"Bold\""), tv("Light", "\"rowTitle\":\"light\"", "\"rowTitle\":\"Light\""), tv("Capitals", "\"rowTitle\":\"caps\"", "\"rowTitle\":\"Caps\""), tv("HUD", "\"rowTitle\":\"bold\"", "\"rowTitle\":\"Hud\""))),
+        ThemeOption("bg", "Background", listOf(bg("Stars", "Stars"), bg("Nebula", "Nebula"), bg("Grid", "Grid"), bg("Waves", "Waves"), bg("Plain", "Plain"))),
+        ThemeOption("font", "Font", listOf(font("Inter", "Inter"), font("Outfit", "Outfit"), font("Sora", "Sora"), font("Manrope", "Manrope"), font("Playfair", "Playfair"), font("Space Grotesk", "SpaceGrotesk"), font("Mono", "JetBrainsMono"))),
+        ThemeOption("motion", "Screen change", listOf(motion("Fade", "Fade"), motion("Slide", "Slide"), motion("Zoom", "Scale"), motion("Rise", "Rise"), motion("Warp", "Warp"))),
+    )
+}
 
 object CommunityThemes {
     const val REPO = "Eoinknd16/ClashPointNexus-Themes"
@@ -96,17 +139,35 @@ object CommunityThemes {
 
     suspend fun list(): List<CommunityTheme> {
         val root = Http.json.parseToJsonElement(Http.getText(INDEX, timeoutMs = 15_000)).jsonObject
-        return root["themes"]!!.jsonArray.mapNotNull { e ->
-            val o = e as? JsonObject ?: return@mapNotNull null
-            fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
-            CommunityTheme(
-                folder = s("folder") ?: return@mapNotNull null, name = s("name") ?: s("folder")!!, author = s("author"), description = s("description"),
-                colors = (o["colors"] as? JsonObject)?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull ?: "" } ?: emptyMap(),
-                backdrop = s("backdrop") ?: "stars", font = s("font"), hero = s("hero"), preview = s("preview"),
-                category = s("category") ?: "all", media = o["media"] as? JsonObject, android = o["android"] as? JsonObject,
-            )
-        }
+        return root["themes"]!!.jsonArray.mapNotNull { parse(it as? JsonObject ?: return@mapNotNull null) }
     }
+
+    fun parse(o: JsonObject): CommunityTheme? {
+        fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull
+        return CommunityTheme(
+            folder = s("folder") ?: return null, name = s("name") ?: s("folder")!!, author = s("author"), description = s("description"),
+            colors = (o["colors"] as? JsonObject)?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull ?: "" } ?: emptyMap(),
+            backdrop = s("backdrop") ?: "stars", font = s("font"), hero = s("hero"), preview = s("preview"),
+            category = s("category") ?: "all", media = o["media"] as? JsonObject, android = o["android"] as? JsonObject, raw = o,
+        )
+    }
+
+    private fun merge(a: kotlinx.serialization.json.JsonElement?, b: kotlinx.serialization.json.JsonElement): kotlinx.serialization.json.JsonElement =
+        if (a is JsonObject && b is JsonObject) JsonObject(a + b.mapValues { (k, v) -> merge(a[k], v) }) else b
+
+    /** [t] with the picked choices (index per option id) laid over it. */
+    fun tuned(t: CommunityTheme, picks: Map<String, Int>): CommunityTheme {
+        var o: JsonObject = t.raw
+        (t.options + CommonThemeOptions.all).forEach { opt -> picks[opt.id]?.let { opt.choices.getOrNull(it) }?.let { o = merge(o, it.patch) as JsonObject } }
+        return parse(o) ?: t
+    }
+
+    // Each theme's picks are remembered, so re-applying it keeps your tweaks.
+    private fun prefs(c: android.content.Context) = c.getSharedPreferences("theme_choices", android.content.Context.MODE_PRIVATE)
+    fun picks(c: android.content.Context, folder: String): Map<String, Int> =
+        runCatching { Http.json.parseToJsonElement(prefs(c).getString(folder, "{}")!!).jsonObject.mapValues { (it.value as JsonPrimitive).content.toInt() } }.getOrDefault(emptyMap())
+    fun savePicks(c: android.content.Context, folder: String, p: Map<String, Int>) =
+        prefs(c).edit().putString(folder, JsonObject(p.mapValues { JsonPrimitive(it.value) }).toString()).apply()
 
     /** Colours, backdrop and font from [t] onto the current look (layout and everything else stays). */
     /** The theme as a full Android skin: its "android" part, laid over what its simple fields give. */
@@ -199,6 +260,7 @@ object CommunityThemes {
 
 private fun color(hex: String?): Color = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.Gray)
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun CommunityThemesScreen() {
     val context = LocalContext.current
@@ -260,11 +322,36 @@ fun CommunityThemesScreen() {
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Spacer(Modifier.height(10.dp))
+                    var picks by remember(t.folder) { mutableStateOf(CommunityThemes.picks(context, t.folder)) }
+                    var tuning by remember { mutableStateOf(false) }
+                    Text(if (tuning) "Hide options" else "Customise this theme ›", color = Nx.Cyan, style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.nexusPress({ tuning = !tuning }).padding(vertical = 6.dp))
+                    if (tuning) Column(Modifier.height(320.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                        (t.options + CommonThemeOptions.all).forEach { opt ->
+                            Text(opt.label, color = Nx.Muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                (listOf<ThemeChoice?>(null) + opt.choices).forEachIndexed { i, ch ->
+                                    val idx = if (ch == null) null else i - 1
+                                    val on = picks[opt.id] == idx
+                                    Row(
+                                        Modifier.clip(RoundedCornerShape(50)).background(if (on) Nx.Cyan.copy(alpha = 0.28f) else Nx.Text.copy(alpha = 0.07f))
+                                            .nexusPress({ picks = if (idx == null) picks - opt.id else picks + (opt.id to idx); CommunityThemes.savePicks(context, t.folder, picks) })
+                                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        ch?.swatch?.let { Box(Modifier.size(12.dp).clip(CircleShape).background(color(it))); Spacer(Modifier.size(6.dp)) }
+                                        Text(ch?.label ?: "Theme's own", color = if (on) Nx.Text else Nx.Muted, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
                     val options = if (com.eoinknd16.nexus.ui.fx.TvMode.enabled) listOf(CommunityThemes.Where.Everywhere) else CommunityThemes.Where.entries
                     options.forEach { w ->
                         Text(w.label, color = Nx.Text, style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nx.Text.copy(alpha = 0.06f))
-                                .nexusPress({ picking = null; c.editLook("Theme") { CommunityThemes.install(it, t, w) } }).padding(14.dp))
+                                .nexusPress({ picking = null; val tt = CommunityThemes.tuned(t, picks); c.editLook("Theme") { CommunityThemes.install(it, tt, w) } }).padding(14.dp))
                         Spacer(Modifier.height(8.dp))
                     }
                     val ms = LookState.base.mediaSkin
