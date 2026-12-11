@@ -29,6 +29,7 @@ class NexusApp : Application() {
         com.eoinknd16.nexus.ui.fx.TvMode.enabled = BuildConfig.FLAVOR == "tv" ||
             packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
         CrashReports.install(this)
+        CrashReports.watchFreezes(this)
         container = AppContainer(this)
         com.eoinknd16.nexus.support.Support.start(this, container)
         com.eoinknd16.nexus.support.PairedTvs.init(this)
@@ -58,6 +59,37 @@ object CrashReports {
             }
             previous?.uncaughtException(thread, error)
         }
+    }
+
+    /**
+     * Freeze watchdog: if the screen stops answering for 4 seconds, what Nexus was doing at that moment
+     * is saved the same way as a crash, so after a restart it shows on home with a Copy button.
+     */
+    fun watchFreezes(app: Application) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val tick = java.util.concurrent.atomic.AtomicLong(0)
+        Thread({
+            var reported = false
+            while (true) {
+                val sent = System.nanoTime()
+                main.post { tick.set(sent) }
+                Thread.sleep(4_000)
+                if (tick.get() != sent) {
+                    if (!reported) runCatching {
+                        reported = true
+                        val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull()
+                        val stack = android.os.Looper.getMainLooper().thread.stackTrace.joinToString("\n") { "    at $it" }
+                        java.io.File(app.filesDir, FILE).writeText(buildString {
+                            appendLine("FREEZE (screen stopped answering for 4s+)")
+                            appendLine("Nexus $version · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+                            appendLine("${java.util.Date()}")
+                            appendLine(stack.take(12_000))
+                        })
+                        com.eoinknd16.nexus.support.Support.log("Freeze: " + stack.lineSequence().take(6).joinToString(" | "))
+                    }
+                } else reported = false
+            }
+        }, "nexus-watchdog").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
     }
 
     fun read(context: android.content.Context): String? =
