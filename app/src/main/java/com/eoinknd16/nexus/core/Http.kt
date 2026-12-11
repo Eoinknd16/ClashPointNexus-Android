@@ -22,7 +22,25 @@ object Http {
         encodeDefaults = true
     }
 
+    /**
+     * Our own servers (support, Markets) always try the VPS's address first. Some mobile networks still
+     * hand out an old parking address for clashpointgames.com, or none at all; this sidesteps that.
+     * The certificate is still checked against the real name, so it stays secure.
+     */
+    private val ownDns = object : okhttp3.Dns {
+        private val vps = java.net.InetAddress.getByAddress("clashpointgames.com", byteArrayOf(130.toByte(), 162.toByte(), 188.toByte(), 190.toByte()))
+        override fun lookup(hostname: String): List<java.net.InetAddress> {
+            val system = runCatching { okhttp3.Dns.SYSTEM.lookup(hostname) }
+            if (hostname == "clashpointgames.com" || hostname.endsWith(".clashpointgames.com")) {
+                val rest = system.getOrDefault(emptyList()).filterNot { it.address.contentEquals(vps.address) }
+                return listOf(java.net.InetAddress.getByAddress(hostname, vps.address)) + rest
+            }
+            return system.getOrThrow()
+        }
+    }
+
     val client: OkHttpClient = OkHttpClient.Builder()
+        .dns(ownDns)
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .followRedirects(true)

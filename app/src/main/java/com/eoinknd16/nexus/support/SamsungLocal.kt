@@ -1,5 +1,7 @@
 package com.eoinknd16.nexus.support
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import android.content.Context
 import android.net.wifi.WifiManager
 import android.util.Base64
@@ -140,8 +142,14 @@ object SamsungLocal {
             .readTimeout(0, TimeUnit.MILLISECONDS).build()
     }
 
-    /** Opens the TV's remote channel, waits for "allowed" (the TV may ask first), runs [send], closes. */
-    private suspend fun channel(tv: LocalTv, deviceId: String?, send: (WebSocket) -> Unit) {
+    // One remote channel per TV, kept open while you're using it, so each press goes straight out.
+    private val sockets = java.util.concurrent.ConcurrentHashMap<String, WebSocket>()
+    private val lastUse = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val connecting = kotlinx.coroutines.sync.Mutex()
+    private val idleScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    /** Opens the TV's remote channel, waits for "allowed" (the TV may ask first), and keeps it open. */
+    private suspend fun connect(tv: LocalTv, deviceId: String?): WebSocket {
         val name = Base64.encodeToString("Nexus".toByteArray(), Base64.NO_WRAP)
         val saved = deviceId?.let { linked(it)?.token }.orEmpty().ifBlank { tv.token }
         val url = "wss://${tv.ip}:8002/api/v2/channels/samsung.remote.control?name=$name" + if (saved.isNotBlank()) "&token=$saved" else ""
@@ -158,13 +166,29 @@ object SamsungLocal {
                     "ms.channel.unauthorized" -> ready.completeExceptionally(IllegalStateException("the TV said no: press Allow on the TV and try again"))
                 }
             }
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { ready.completeExceptionally(t) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { sockets.remove(tv.ip, webSocket); ready.completeExceptionally(t) }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { sockets.remove(tv.ip, webSocket) }
         })
-        try {
-            // 30s so there's time to press Allow on the TV the first time.
-            val sock = withTimeoutOrNull(30_000) { ready.await() } ?: error("the TV didn't answer (press Allow on the TV if it asks)")
-            send(sock)
-            delay(400)
-        } finally { ws.close(1000, null) }
+        // 30s so there's time to press Allow on the TV the first time.
+        val sock = withTimeoutOrNull(30_000) { ready.await() } ?: run { ws.cancel(); error("the TV didn't answer (press Allow on the TV if it asks)") }
+        sockets[tv.ip] = sock
+        idleScope.launch {
+            // Close it after a minute and a half of not being used.
+            while (sockets[tv.ip] === sock) {
+                delay(15_000)
+                if (System.currentTimeMillis() - (lastUse[tv.ip] ?: 0) > 90_000) { sockets.remove(tv.ip, sock); sock.close(1000, null) }
+            }
+        }
+        return sock
+    }
+
+    private suspend fun channel(tv: LocalTv, deviceId: String?, send: (WebSocket) -> Boolean) {
+        lastUse[tv.ip] = System.currentTimeMillis()
+        val sock = sockets[tv.ip] ?: connecting.withLock { sockets[tv.ip] ?: connect(tv, deviceId) }
+        // A channel that went stale (TV slept, Wi-Fi blip) refuses the send: open a fresh one once.
+        if (!runCatching { send(sock) }.getOrDefault(false)) {
+            sockets.remove(tv.ip, sock); sock.cancel()
+            if (!send(connecting.withLock { connect(tv, deviceId) })) error("${tv.name} stopped answering")
+        }
     }
 }
