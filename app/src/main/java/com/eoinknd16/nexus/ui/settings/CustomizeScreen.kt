@@ -400,7 +400,7 @@ fun CustomizeScreen() {
                     ToggleRow("Year", t.showYear) { v -> edit { it.copy(tv = t.copy(showYear = v)) } }
                     ToggleRow("Ratings badge", t.showRatings) { v -> edit { it.copy(tv = t.copy(showRatings = v)) } }
                     ToggleRow("Continue watching row", t.showContinue) { v -> edit { it.copy(tv = t.copy(showContinue = v)) } }
-                    ToggleRow("Play starts the top source", t.autoPlayTopSource, "Off = always pick from the list") { v -> edit { it.copy(tv = t.copy(autoPlayTopSource = v)) } }
+                    ToggleRow("Play automatically", t.autoPlayTopSource, "Starts the source you used last time for that show, or the first one in your Stremio order. Off = pick from the list") { v -> edit { it.copy(tv = t.copy(autoPlayTopSource = v)) } }
                     Hint("Reorder or hide individual rows with ✎ on the TV screen.")
                     if (LocalRowQuery.current.isBlank() && (t.rowOrder.isNotEmpty() || t.hiddenRows.isNotEmpty() || t.hiddenTypes.isNotEmpty())) {
                         Spacer(Modifier.height(8.dp))

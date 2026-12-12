@@ -213,6 +213,8 @@ class MediaRepository(
                     playableUrl = playable,
                     resolution = StreamMeta.resolution(raw.title),
                     languages = StreamMeta.languages(raw.title),
+                    group = raw.group,
+                    name = raw.name,
                 )
             }
         }

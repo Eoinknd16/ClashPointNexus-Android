@@ -197,6 +197,9 @@ object StremioProtocol {
         val fileIdx: Int?,
         val headers: Map<String, String>,
         val externalUrl: String?,
+        /** Stremio's "binge group": the same source family across episodes. */
+        val group: String? = null,
+        val name: String? = null,
     )
 
     suspend fun streams(addonUrl: String, type: CatalogType, id: String): List<RawStream> {
@@ -216,6 +219,8 @@ object StremioProtocol {
                 fileIdx = s.int("fileIdx"),
                 headers = headers,
                 externalUrl = s.str("externalUrl") ?: s.str("ytId")?.let { "https://www.youtube.com/watch?v=$it" },
+                group = (hints?.get("bingeGroup") as? JsonPrimitive)?.contentOrNull,
+                name = name?.lineSequence()?.firstOrNull(),
             )
         }
     }

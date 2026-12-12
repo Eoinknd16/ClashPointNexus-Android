@@ -8,6 +8,7 @@ import com.eoinknd16.nexus.link.CastRequest
 import com.eoinknd16.nexus.media.CatalogItem
 import com.eoinknd16.nexus.media.CatalogType
 import com.eoinknd16.nexus.media.Episode
+import com.eoinknd16.nexus.media.LastSource
 import com.eoinknd16.nexus.media.MetaDetail
 import com.eoinknd16.nexus.media.PlaybackRequest
 import com.eoinknd16.nexus.media.StreamOption
@@ -114,7 +115,10 @@ class DetailViewModel(private val c: AppContainer, val type: CatalogType, val id
                 return@launch
             }
             _state.update { it.copy(busy = false, message = null) }
-            onReady(PlaybackRequest(meta.item, episode, playable, 0, startPositionFor(episode)))
+            // The same source as last time for this show (same addon release family), else the first.
+            val start = LastSource.find(meta.item.id, playable).coerceAtLeast(0)
+            LastSource.remember(meta.item.id, playable[start])
+            onReady(PlaybackRequest(meta.item, episode, playable, start, startPositionFor(episode)))
         }
     }
 
@@ -133,6 +137,7 @@ class DetailViewModel(private val c: AppContainer, val type: CatalogType, val id
         val sheet = _state.value.sheet ?: return null
         val playable = sheet.result?.streams?.filter { it.playableUrl != null } ?: return null
         val index = playable.indexOf(stream).takeIf { it >= 0 } ?: return null
+        LastSource.remember(meta.item.id, stream)
         closeSources()
         return PlaybackRequest(meta.item, sheet.episode, playable, index, startPositionFor(sheet.episode))
     }
