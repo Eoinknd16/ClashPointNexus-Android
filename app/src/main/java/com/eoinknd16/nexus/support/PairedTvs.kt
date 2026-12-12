@@ -65,7 +65,11 @@ object PairedTvs {
         try {
             Http.postJson("${Support.SERVER}/api/control/${tv.deviceId}/commands", body.toString(), auth(tv), 10_000)
         } catch (e: com.eoinknd16.nexus.core.HttpException) {
-            if (e.code == 401) error("This phone isn't paired with ${tv.name} any more: pair it again") else throw e
+            when (e.code) {
+                401 -> error("This phone isn't paired with ${tv.name} any more: pair it again")
+                400 -> error("The support server doesn't know this yet: run install-support.bat on the PC to update it")
+                else -> throw e
+            }
         }
     }
 
