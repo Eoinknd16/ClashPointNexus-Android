@@ -1,5 +1,8 @@
 package com.eoinknd16.nexus.ui.tv
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
@@ -112,12 +115,26 @@ fun CinemaShell(rows: List<CinemaRow>, onOpen: (CatalogItem) -> Unit, onPlay: (C
         if (!centered) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xB3000000), 0.6f to Color.Transparent)))
 
         // Rows at the side (channel-style), when the theme asks for it.
-        if (tv.cinemaRowList && TvMode.enabled) Column(
-            Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 40.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            rows.forEachIndexed { i, r ->
-                Text(r.label, color = if (i == rowIndex) Nx.Text else Nx.Muted, style = MaterialTheme.typography.labelMedium, fontWeight = if (i == rowIndex) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier.nexusPress({ rowIndex = i }).padding(end = 8.dp))
+        // Row names: the current one always in the same spot in white, the rows either side in grey,
+        // nothing else; the names slide up or down into place instead of the highlight moving.
+        if (tv.cinemaRowList && TvMode.enabled) {
+            val slot = 44.dp
+            val shift by androidx.compose.animation.core.animateDpAsState(slot * rowIndex, tween(300), label = "rows")
+            Box(Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 40.dp).width(320.dp).height(slot * 3).clipToBounds()) {
+                rows.forEachIndexed { i, r ->
+                    val d = kotlin.math.abs(i - rowIndex)
+                    if (d <= 2) Text(
+                        r.label,
+                        color = if (d == 0) Color.White else Nx.Muted,
+                        style = if (d == 0) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
+                        fontWeight = if (d == 0) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                        modifier = Modifier.fillMaxWidth().height(slot).wrapContentHeight(Alignment.CenterVertically)
+                            .offset(y = slot * (i + 1) - shift)
+                            .graphicsLayer { alpha = if (d == 0) 1f else if (d == 1) 0.75f else 0f },
+                    )
+                }
             }
         }
 
