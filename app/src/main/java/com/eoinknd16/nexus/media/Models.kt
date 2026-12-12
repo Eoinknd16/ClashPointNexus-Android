@@ -135,6 +135,8 @@ data class StreamOption(
     val playableUrl: String?,
     val resolution: String?,
     val languages: List<String>,
+    val group: String? = null,
+    val name: String? = null,
 )
 
 data class StreamResult(

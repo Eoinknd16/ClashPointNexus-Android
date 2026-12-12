@@ -35,6 +35,7 @@ class NexusApp : Application() {
         com.eoinknd16.nexus.support.PairedTvs.init(this)
         com.eoinknd16.nexus.media.Watched.init(this)
         com.eoinknd16.nexus.media.Iptv.init(this)
+        com.eoinknd16.nexus.media.LastSource.init(this)
     }
 }
 
