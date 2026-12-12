@@ -141,7 +141,13 @@ object LookState {
     fun setMedia(on: Boolean) { if (on != mediaScope) { mediaScope = on; refresh() } }
 
     private fun refresh() {
-        val newLook = if (mediaScope) base.with(base.mediaSkin) else base
+        val themed = if (mediaScope) base.with(base.mediaSkin) else base
+        // Fire TV sticks are slow: a still background and no always-running effects, whatever the theme says.
+        val newLook = if (com.eoinknd16.nexus.ui.fx.TvMode.enabled) themed.copy(
+            backdrop = themed.backdrop.copy(style = if (themed.backdrop.style == BackdropStyle.Wallpaper) BackdropStyle.Wallpaper else BackdropStyle.Plain, scanlines = false),
+            motion = themed.motion.copy(pulse = false, parallax = false, sheen = false, highRefreshRate = false, tileEntrance = Entrance.None,
+                screenTransition = if (themed.motion.screenTransition == ScreenTransition.None) ScreenTransition.None else ScreenTransition.Fade),
+        ) else themed
         if (newLook.palette != look.palette || palette.dynamicStamp != WallpaperColours.stamp) palette = resolve(newLook.palette)
         look = newLook
     }
