@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -319,16 +320,21 @@ fun CommunityThemesScreen() {
                             NexusButton("Share my look", icon = Icons.Filled.Share, accent = Nx.Magenta, filled = true) { share = true }
                         }
                     }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("media" to "Movies & TV", "launcher" to "Home screen", "" to "All").forEach { (k, label) ->
-                                val on = filter == k
-                                Text(label, color = if (on) Nx.Void else Nx.Text, style = MaterialTheme.typography.labelLarge,
-                                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Nx.Cyan else Nx.Text.copy(alpha = 0.08f)).nexusPress({ filter = k }).padding(horizontal = 14.dp, vertical = 8.dp))
+                    // Home screen: the layout from the Nexus design (themes then colour it like everything else).
+                    if (!com.eoinknd16.nexus.ui.fx.TvMode.enabled) item(span = { GridItemSpan(maxLineSpan) }) {
+                        HoloPanel(Modifier.fillMaxWidth()) {
+                            Text("Home screen layout", style = MaterialTheme.typography.titleMedium, color = Nx.Text)
+                            Text("Big clock, what's up next, Remote / Wake the PC / Movies & TV / Markets tiles and search, like the Nexus design. Your dock stays. Undo puts your old home back.", color = Nx.Muted, style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(10.dp))
+                            NexusButton("Use the Nexus home layout", icon = Icons.Filled.Home, filled = true) {
+                                c.editLook("Home layout") { it.copy(home = it.home.copy(blocks = com.eoinknd16.nexus.look.HomeLayout.nexusBlocks(), showHeadings = false)) }
                             }
                         }
                     }
-                    items(list.filter { filter.isEmpty() || it.category == filter || it.category == "all" }, key = { it.folder }) { t ->
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text("Every theme can go on your home screen, Movies & TV, or both: tap one to choose.", color = Nx.Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    items(list, key = { it.folder }) { t ->
                         ThemeCard(t, t.name == current || t.name == mediaName) { picking = t }
                     }
                 }

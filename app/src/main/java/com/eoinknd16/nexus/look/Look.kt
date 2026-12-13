@@ -1,5 +1,6 @@
 package com.eoinknd16.nexus.look
 
+import com.eoinknd16.nexus.ui.Routes
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -875,6 +876,22 @@ data class HomeLayout(
             TileConfig(label = "Apps", sublabel = "Swipe up anywhere", icon = "apps", color = "good", action = TileAction(TileAction.Kind.Screen, "apps")),
             TileConfig(label = "Search", sublabel = "Find anything", icon = "search", action = TileAction(TileAction.Kind.Screen, "search")),
             TileConfig(label = "Customise", sublabel = "Make it yours", icon = "palette", color = "muted", action = TileAction(TileAction.Kind.Screen, "customize")),
+        )
+
+        /** The home screen from the Nexus mockups: big clock, what's up next, four quick tiles, search. Keeps the dock. */
+        fun nexusBlocks(): List<HomeBlock> = listOf(
+            HomeBlock.Clock(sizeSp = 84f, showSeconds = false, showWeather = true),
+            HomeBlock.Resume(title = "Up next", showApps = false, maxItems = 1),
+            HomeBlock.Tiles(
+                title = "", columns = 2, aspect = 2.3f, tileLayout = TileLayout.Inline,
+                tiles = listOf(
+                    TileConfig(label = "Remote", sublabel = "Living room TV", icon = "remote", color = "#B0303A", action = TileAction(TileAction.Kind.Screen, Routes.TV_REMOTE)),
+                    TileConfig(label = "Wake the PC", sublabel = "Living room", icon = "power", color = "#3A5AC0", action = TileAction(TileAction.Kind.WakePc)),
+                    TileConfig(label = "Movies & TV", sublabel = "Continue watching", icon = "movie", color = "#7A3AB0", action = TileAction(TileAction.Kind.Screen, Routes.TV)),
+                    TileConfig(label = "Markets", sublabel = "Alerts", icon = "rocket", color = "#1A7A4A", action = TileAction(TileAction.Kind.Screen, Routes.MARKETS)),
+                ),
+            ),
+            HomeBlock.SearchBar(placeholder = "Search apps, shows, or ask Nexus", aiInline = true),
         )
 
         fun default() = HomeLayout(
