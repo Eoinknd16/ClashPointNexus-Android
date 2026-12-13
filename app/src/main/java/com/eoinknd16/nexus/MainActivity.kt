@@ -27,6 +27,9 @@ import com.eoinknd16.nexus.media.CatalogType
 import com.eoinknd16.nexus.ui.LocalNav
 import com.eoinknd16.nexus.ui.Routes
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.getValue
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -177,6 +180,10 @@ open class MainActivity : ComponentActivity() {
                         nav.popBackStack(startRoute, inclusive = false)
                     }
                 }
+                // Six themes: Movies & TV (or all of Fire TV) wears Nexus unless you picked another of the six.
+                val cont = com.eoinknd16.nexus.ui.appContainer()
+                val ctxApp = androidx.compose.ui.platform.LocalContext.current.applicationContext
+                LaunchedEffect(Unit) { com.eoinknd16.nexus.ui.ThemeDefaults.ensure(cont, ctxApp) }
                 com.eoinknd16.nexus.ui.fx.NeonClockDriver()
                 val highRefresh = com.eoinknd16.nexus.look.LookState.look.motion.highRefreshRate
                 LaunchedEffect(highRefresh) { applyRefreshRate(highRefresh) }
@@ -184,6 +191,16 @@ open class MainActivity : ComponentActivity() {
                 val t = if (motion.animations) motion.screenTransition else com.eoinknd16.nexus.look.ScreenTransition.None
                 val ms = com.eoinknd16.nexus.ui.fx.nexusMs(320)
                 CompositionLocalProvider(LocalNav provides nav) {
+                    // Watch, Remote, Market and Devices share a bar along the bottom (phone only).
+                    val tabEntry by nav.currentBackStackEntryAsState()
+                    val tabRoute = tabEntry?.destination?.route
+                    val showTabs = !com.eoinknd16.nexus.ui.fx.TvMode.enabled && tabRoute in com.eoinknd16.nexus.ui.TAB_ROUTES
+                    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
+                    androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.weight(1f).then(
+                            if (showTabs) androidx.compose.ui.Modifier.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars) else androidx.compose.ui.Modifier,
+                        ),
+                    ) {
                     NavHost(
                         navController = nav,
                         startDestination = startRoute,
@@ -223,6 +240,11 @@ open class MainActivity : ComponentActivity() {
                         composable(Routes.LIVE) { com.eoinknd16.nexus.ui.tv.LivePlayerScreen() }
                         composable(Routes.THEMES) { com.eoinknd16.nexus.ui.settings.CommunityThemesScreen() }
                         composable(Routes.TV_REMOTE) { com.eoinknd16.nexus.ui.settings.TvRemoteScreen() }
+                        composable(Routes.DEVICES) { com.eoinknd16.nexus.ui.DevicesScreen() }
+                        composable(Routes.MARKET) { com.eoinknd16.nexus.ui.MarketScreen() }
+                    }
+                    }
+                    if (showTabs) com.eoinknd16.nexus.ui.NexusTabBar(tabRoute)
                     }
                     // Mini player for whatever you sent to a TV / PC, over every screen but the player and remotes.
                     if (!com.eoinknd16.nexus.ui.fx.TvMode.enabled) {
@@ -230,7 +252,7 @@ open class MainActivity : ComponentActivity() {
                         val r = entry?.destination?.route
                         if (r != Routes.PLAYER && r != Routes.LIVE && r != Routes.TV_REMOTE && r != Routes.PC) {
                             androidx.compose.foundation.layout.Box(
-                                androidx.compose.ui.Modifier.fillMaxSize().navigationBarsPadding(),
+                                androidx.compose.ui.Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = if (showTabs) 80.dp else 0.dp),
                                 contentAlignment = androidx.compose.ui.Alignment.BottomCenter,
                             ) { com.eoinknd16.nexus.ui.remote.NowPlayingBar() }
                         }
@@ -322,7 +344,7 @@ class SectionActivity : MainActivity() {
     companion object {
         val SECTIONS = linkedMapOf(
             Routes.TV to "Movies & TV", Routes.TV_REMOTE to "Remote", Routes.SETTINGS to "Settings", Routes.CUSTOMIZE to "Settings",
-            Routes.MARKETS to "Markets", Routes.PC to "PC remote", Routes.FAMILY_TVS to "Family TVs", Routes.SPOTIFY to "Spotify", Routes.THEMES to "Themes",
+            Routes.MARKETS to "Markets", Routes.PC to "PC remote", Routes.FAMILY_TVS to "Family TVs", Routes.SPOTIFY to "Spotify", Routes.THEMES to "Themes", Routes.DEVICES to "Devices", Routes.MARKET to "Market",
         )
         fun opensSeparately(route: String) = !com.eoinknd16.nexus.ui.fx.TvMode.enabled && route in SECTIONS
         fun open(context: android.content.Context, route: String) {
