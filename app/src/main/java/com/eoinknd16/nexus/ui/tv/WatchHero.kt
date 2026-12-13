@@ -45,7 +45,7 @@ fun ContinueHero(p: WatchProgress, onOpen: (CatalogItem) -> Unit) {
     val wide = com.eoinknd16.nexus.ui.fx.TvMode.enabled
     val ratio = if (wide) 16f / 6.5f else 4f / 4.4f
     val left = p.durationSeconds?.let { d -> ((d - p.positionSeconds) / 60).toInt().coerceAtLeast(1) }
-    val where = if (p.type == CatalogType.Series && p.season != null && p.episode != null) "S${p.season} E${p.episode}" else null
+    val where = if (p.type == CatalogType.series && p.season != null && p.episode != null) "S${p.season} E${p.episode}" else null
     Box(Modifier.fillMaxWidth().aspectRatio(ratio).nexusPress({ onOpen(item) })) {
         AsyncImage(artOf(item), item.name, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0x66000000), 0.35f to Color.Transparent, 0.72f to Nx.Void.copy(alpha = 0.88f), 1f to Nx.Void)))
