@@ -8,6 +8,11 @@ enum class TvLayout(val label: String) {
     Rows("Rows of posters"),
     Hero("Big featured banner + rows"),
     Cinema("Full-screen art, one row at a time"),
+    Crate("Record crate"),
+    Guide("TV guide"),
+    Coverflow("Cover-flow"),
+    Magazine("Magazine"),
+    Constellation("Constellation"),
 }
 
 @Serializable
