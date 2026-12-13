@@ -918,6 +918,11 @@ private fun ResumeView(block: HomeBlock.Resume, vm: HomeViewModel, headings: Boo
             .forEach { add(ResumeEntry.App(it)) }
     }.sortedByDescending { it.time }.take(block.maxItems.coerceIn(1, 6))
 
+    if (block.card) {
+        val p = nexusItems.filter { (hiddenNexus[it.id] ?: -1L) < it.updatedAt }.maxByOrNull { it.updatedAt }
+        UpNextCard(p, onOpen = { pp -> vm.openContinue(pp, nav) }, onBrowse = { nav.navigate(com.eoinknd16.nexus.ui.Routes.TV) })
+        return
+    }
     if (entries.isEmpty() && !editMode && !(block.showApps && !hasAccess)) return
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (headings && block.title.isNotBlank()) HudLabel(block.title)
@@ -1406,6 +1411,49 @@ fun entranceModifier(kind: com.eoinknd16.nexus.look.Entrance, index: Int): Modif
                 cameraDistance = 12 * density
             }
             com.eoinknd16.nexus.look.Entrance.None -> {}
+        }
+    }
+}
+
+
+/** The Nexus design's "Up next": what you were watching, big, over its artwork. */
+@Composable
+private fun UpNextCard(p: com.eoinknd16.nexus.media.WatchProgress?, onOpen: (com.eoinknd16.nexus.media.WatchProgress) -> Unit, onBrowse: () -> Unit) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+    Box(
+        Modifier.fillMaxWidth().height(184.dp).clip(shape).background(Nx.Deep)
+            .nexusPress({ if (p != null) onOpen(p) else onBrowse() }),
+    ) {
+        if (p != null) {
+            val item = com.eoinknd16.nexus.media.CatalogItem(id = p.id, type = p.type, name = p.name, poster = p.poster)
+            coil.compose.AsyncImage(
+                com.eoinknd16.nexus.ui.tv.artOf(item), null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(0f to Color(0xF0000000), 0.55f to Color(0x99000000), 1f to Color(0x22000000))))
+        Column(Modifier.align(Alignment.BottomStart).padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(if (p != null) "UP NEXT" else "NOTHING ON RIGHT NOW", color = Nx.Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
+            Text(p?.name ?: "Find something to watch", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (p != null) {
+                val left = p.durationSeconds?.let { d -> ((d - p.positionSeconds) / 60).toInt().coerceAtLeast(1) }
+                val where = if (p.season != null && p.episode != null) "S${p.season} E${p.episode}" else null
+                Text(listOfNotNull(where, left?.let { "$it min left" }).joinToString(" · "), color = Color(0xFFDDDDDD), style = MaterialTheme.typography.labelMedium)
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val btn = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+                if (p != null) {
+                    Text("Play here", color = Color.Black, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.clip(btn).background(Color.White).nexusPress({ com.eoinknd16.nexus.ui.tv.AutoPlay.request(p.type, p.id, onTv = false); onOpen(p) }).padding(horizontal = 18.dp, vertical = 10.dp))
+                    Text("On the TV", color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.clip(btn).background(Color(0x40FFFFFF)).nexusPress({ com.eoinknd16.nexus.ui.tv.AutoPlay.request(p.type, p.id, onTv = true); onOpen(p) }).padding(horizontal = 18.dp, vertical = 10.dp))
+                } else {
+                    Text("Browse Movies & TV", color = Color.Black, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.clip(btn).background(Color.White).nexusPress(onBrowse).padding(horizontal = 18.dp, vertical = 10.dp))
+                }
+            }
         }
     }
 }
