@@ -51,6 +51,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.eoinknd16.nexus.media.CatalogType
@@ -146,16 +147,16 @@ fun DetailScreen(type: CatalogType, id: String) {
             // Blurred-feeling backdrop: the title's own art, heavily darkened.
             AsyncImage(
                 model = meta.item.background ?: meta.item.poster, contentDescription = null,
-                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(320.dp),
+                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(440.dp),
             )
             Box(
-                Modifier.fillMaxWidth().height(320.dp).background(
-                    Brush.verticalGradient(listOf(Color(0x8805070D), Color(0xEE05070D), Nx.Void)),
+                Modifier.fillMaxWidth().height(440.dp).background(
+                    Brush.verticalGradient(0f to Color(0x6605070D), 0.45f to Color(0x2205070D), 0.8f to Color(0xDD05070D), 1f to Nx.Void),
                 ),
             )
         }
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            ScreenHeader(meta?.item?.name ?: "Loading…", meta?.item?.year)
+            ScreenHeader(if (meta == null) "Loading…" else "")
             when {
                 state.loading -> LoadingBlock("Pulling metadata…")
                 meta == null -> EmptyBlock(state.error ?: "Not found", null) { NexusButton("Retry") { vm.load() } }
@@ -184,10 +185,10 @@ fun DetailScreen(type: CatalogType, id: String) {
                         val seasons = meta.episodes.map { it.season }.distinct().sortedBy { com.eoinknd16.nexus.media.seasonSortKey(it) }
                         item {
                             Column {
-                                HudLabel("Seasons", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                                Box(Modifier.padding(horizontal = 18.dp)) { com.eoinknd16.nexus.ui.KitSection("Episodes") }
                                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     items(seasons) { s ->
-                                        SeasonChip(if (s == 0) "Specials" else "S$s", s == state.season) { vm.selectSeason(s) }
+                                        com.eoinknd16.nexus.ui.KitChip(if (s == 0) "Specials" else "Season $s", s == state.season) { vm.selectSeason(s) }
                                     }
                                 }
                                 Spacer(Modifier.height(8.dp))
@@ -267,49 +268,36 @@ private fun resumeLabel(episodic: Boolean, p: WatchProgress?, next: Episode?): S
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Header(meta: com.eoinknd16.nexus.media.MetaDetail, progress: WatchProgress?) = Column {
-    Row(Modifier.padding(16.dp)) {
-        AsyncImage(
-            model = meta.item.poster, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.width(120.dp).aspectRatio(2f / 3f).clip(PosterShape).background(Nx.Deep)
-                .border(1.dp, Nx.CyanDim, PosterShape),
-        )
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(meta.item.name, style = MaterialTheme.typography.headlineSmall, color = Nx.Text)
+    Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 170.dp)) {
+        Text(meta.item.name, color = Nx.Text, fontSize = 34.sp, lineHeight = 36.sp, fontWeight = FontWeight.Black, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            meta.item.imdbRating?.let { Text("★ $it", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Nx.Amber) }
+            listOfNotNull(meta.item.year, meta.runtime, meta.item.genres.take(3).joinToString(" · ").ifBlank { null })
+                .forEach { Text(it, fontSize = 13.sp, color = Nx.Text.copy(alpha = 0.75f)) }
+            // Full release date, and a tick once you've finished it (movies).
+            if (meta.episodes.isEmpty()) airDate(meta.released)?.let { (label, future) -> Text(label.replace("Aired", "Released").replace("Airs", "Out"), fontSize = 13.sp, color = if (future) Nx.Amber else Nx.Muted) }
+            val w by com.eoinknd16.nexus.media.Watched.ids.collectAsStateWithLifecycle()
+            if (meta.episodes.isEmpty() && meta.item.id in w) Text("✓ Watched", fontSize = 13.sp, color = Nx.Lime)
+        }
+        if (progress?.isResumable == true && meta.episodes.isEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            GlowProgress(progress.fraction, Modifier.fillMaxWidth())
+        }
+        if (meta.director.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOfNotNull(
-                    meta.item.year,
-                    meta.runtime,
-                    meta.item.imdbRating?.let { "IMDb $it" },
-                ).forEach { Text(hud(it), style = MaterialTheme.typography.labelSmall, color = Nx.Cyan) }
-                // Full release date, and a tick once you've finished it (movies).
-                if (meta.episodes.isEmpty()) airDate(meta.released)?.let { (label, future) -> Text(label.replace("Aired", "Released").replace("Airs", "Out"), style = MaterialTheme.typography.labelSmall, color = if (future) Nx.Amber else Nx.Muted) }
-                val w by com.eoinknd16.nexus.media.Watched.ids.collectAsStateWithLifecycle()
-                if (meta.episodes.isEmpty() && meta.item.id in w) Text("✓ Watched", style = MaterialTheme.typography.labelSmall, color = Nx.Lime)
-            }
-            Spacer(Modifier.height(6.dp))
-            if (meta.item.genres.isNotEmpty()) {
-                Text(meta.item.genres.take(4).joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = Nx.Muted)
-            }
-            if (meta.director.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Text("DIR · ${meta.director.joinToString(", ")}", style = MaterialTheme.typography.labelSmall, color = Nx.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (progress?.isResumable == true && meta.episodes.isEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                GlowProgress(progress.fraction, Modifier.fillMaxWidth())
-            }
+            Text("Directed by ${meta.director.joinToString(", ")}", fontSize = 12.sp, color = Nx.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+    Spacer(Modifier.height(4.dp))
     meta.item.description?.let {
-        Text(it, style = MaterialTheme.typography.bodyMedium, color = Nx.Text.copy(alpha = 0.85f), modifier = Modifier.padding(horizontal = 16.dp))
+        Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = Nx.Text.copy(alpha = 0.82f), modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
     }
     if (meta.cast.isNotEmpty()) {
         Text(
-            "CAST · ${meta.cast.take(5).joinToString(", ")}",
-            style = MaterialTheme.typography.labelSmall, color = Nx.Muted,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            "Starring ${meta.cast.take(5).joinToString(", ")}",
+            fontSize = 12.sp, color = Nx.Muted,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
         )
     }
 }
@@ -328,14 +316,15 @@ private fun Actions(
     onCast: () -> Unit,
 ) = Column {
     FlowRow(
-        Modifier.padding(16.dp),
+        Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        NexusButton(resumeLabel, icon = Icons.Filled.PlayArrow, filled = true, enabled = !busy, onClick = onPlay)
-        NexusButton("Sources", icon = Icons.AutoMirrored.Filled.FormatListBulleted, onClick = onSources)
-        if (pcPaired) NexusButton("TV", icon = Icons.Filled.Cast, accent = Nx.Magenta, enabled = !busy, onClick = onCast)
-        NexusButton(if (inLibrary) "Saved" else "Library", icon = if (inLibrary) Icons.Filled.Check else Icons.Filled.Add, accent = Nx.Amber, onClick = onLibrary)
+        com.eoinknd16.nexus.ui.KitButton(if (busy) "Finding…" else resumeLabel, icon = Icons.Filled.PlayArrow, primary = true) { if (!busy) onPlay() }
+        com.eoinknd16.nexus.ui.KitIconButton(Icons.AutoMirrored.Filled.FormatListBulleted, "Sources", onClick = onSources)
+        if (pcPaired) com.eoinknd16.nexus.ui.KitIconButton(Icons.Filled.Cast, "Play on TV") { if (!busy) onCast() }
+        com.eoinknd16.nexus.ui.KitIconButton(if (inLibrary) Icons.Filled.Check else Icons.Filled.Add, if (inLibrary) "Saved" else "Library", accent = inLibrary, onClick = onLibrary)
     }
     if (isSeries) Spacer(Modifier.height(4.dp))
 }
@@ -355,23 +344,23 @@ private fun SeasonChip(label: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun EpisodeRow(ep: Episode, watched: Boolean, progress: WatchProgress?, onPlay: () -> Unit, onSources: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-            .nexusPress(onPlay, onLongClick = onSources).holoPanel(glow = 0.05f).padding(10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
+            .clip(com.eoinknd16.nexus.ui.Kit.CardShape).nexusPress(onPlay, onLongClick = onSources).padding(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(nexusShape(0.43f)).background(Nx.Deep)) {
+        Box(Modifier.width(132.dp).aspectRatio(16f / 9f).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(Nx.Deep)) {
             AsyncImage(ep.thumbnail, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
             if (progress != null && !watched) GlowProgress(progress.fraction, Modifier.fillMaxWidth().align(Alignment.BottomCenter))
             if (watched) WatchedTick(Modifier.align(Alignment.TopEnd).padding(4.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("E${ep.episode}" + if (watched) "  ✓" else "", style = MaterialTheme.typography.labelSmall, color = if (watched) Nx.Lime else Nx.Cyan, maxLines = 1)
-            Text(ep.name, style = MaterialTheme.typography.titleMedium, color = Nx.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${ep.episode}. ${ep.name}", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Nx.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (watched) Text("✓ Watched", fontSize = 11.sp, color = Nx.Lime, maxLines = 1)
             airDate(ep.released)?.let { (label, future) ->
                 Text(label, style = MaterialTheme.typography.bodySmall, color = if (future) Nx.Amber else Nx.Muted, maxLines = 1, softWrap = false)
             }
-            ep.overview?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Nx.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            ep.overview?.let { Text(it, fontSize = 12.sp, lineHeight = 16.sp, color = Nx.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
@@ -388,16 +377,18 @@ private fun SourcesBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Nx.PanelSolid,
+        containerColor = Color(0xFF121218),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-            HudLabel(
-                sheet.episode?.let { "Sources · S${it.season}E${it.episode}" } ?: "Sources",
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            Text(
+                sheet.episode?.let { "Sources · S${it.season} E${it.episode}" } ?: "Sources",
+                color = Nx.Text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
             )
             val result = sheet.result
             when {
-                sheet.loading -> LoadingBlock("Querying addons…")
+                sheet.loading -> LoadingBlock("Finding streams…")
                 result == null || result.streams.isEmpty() ->
                     EmptyBlock(DetailViewModel.describeFailure(result ?: com.eoinknd16.nexus.media.StreamResult(emptyList(), true, emptyList(), null)))
                 else -> {

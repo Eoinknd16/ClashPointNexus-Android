@@ -338,7 +338,7 @@ fun IptvSetupScreen() {
 
     NexusBackdrop(intensity = 0.35f) {
         Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
-            ScreenHeader("Live TV (IPTV)", "Your own M3U playlists")
+            ScreenHeader("Live TV", "Your own playlists")
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 HoloPanel(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
