@@ -202,10 +202,9 @@ object ThemeDefaults {
         val nexus = runCatching { com.eoinknd16.nexus.ui.settings.CommunityThemes.list() }.getOrNull()?.firstOrNull { it.folder == "Nexus" } ?: return
         val base = com.eoinknd16.nexus.look.LookState.base
         val tv = com.eoinknd16.nexus.ui.fx.TvMode.enabled
-        val W = com.eoinknd16.nexus.ui.settings.CommunityThemes.Where
         when {
-            tv && base.presetName !in (KEPT - "Nexus") -> c.editLook { com.eoinknd16.nexus.ui.settings.CommunityThemes.install(it, nexus, W.Everywhere) }
-            !tv && base.mediaSkin?.name !in KEPT -> c.editLook { com.eoinknd16.nexus.ui.settings.CommunityThemes.install(it, nexus, W.Media) }
+            tv && base.presetName !in (KEPT - "Nexus") -> c.editLook { com.eoinknd16.nexus.ui.settings.CommunityThemes.install(it, nexus, com.eoinknd16.nexus.ui.settings.CommunityThemes.Where.Everywhere) }
+            !tv && base.mediaSkin?.name !in KEPT -> c.editLook { com.eoinknd16.nexus.ui.settings.CommunityThemes.install(it, nexus, com.eoinknd16.nexus.ui.settings.CommunityThemes.Where.Media) }
         }
         prefs.edit().putBoolean("six", true).apply()
     }

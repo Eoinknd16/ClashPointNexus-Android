@@ -29,6 +29,7 @@ import com.eoinknd16.nexus.ui.Routes
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.getValue
@@ -198,7 +199,7 @@ open class MainActivity : ComponentActivity() {
                     androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
                     androidx.compose.foundation.layout.Box(
                         androidx.compose.ui.Modifier.weight(1f).then(
-                            if (showTabs) androidx.compose.ui.Modifier.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.navigationBars) else androidx.compose.ui.Modifier,
+                            if (showTabs) androidx.compose.ui.Modifier.consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.Companion.navigationBars) else androidx.compose.ui.Modifier,
                         ),
                     ) {
                     NavHost(
