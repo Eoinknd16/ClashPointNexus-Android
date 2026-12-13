@@ -47,6 +47,10 @@ data class ScreenState(
     /** When its remote / keyboard / controller was last used (0 = not known). */
     val lastInputAt: Long = 0,
     val screenName: String? = null,
+    /** A text box is open on the TV (search, a link…): the remote offers the phone's keyboard. */
+    val typing: Boolean = false,
+    val typingLabel: String? = null,
+    val typingValue: String? = null,
 ) {
     val playing: Boolean get() = title != null
 }
@@ -105,6 +109,9 @@ object Screens {
             subs = (p?.get("subs") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList(),
             error = s("error"), lastInputAt = (o["lastInputAt"] as? JsonPrimitive)?.longOrNull ?: 0,
             screenName = (o["screen"] as? JsonPrimitive)?.contentOrNull,
+            typing = ((o["input"] as? JsonObject)?.get("open") as? JsonPrimitive)?.booleanOrNull == true,
+            typingLabel = ((o["input"] as? JsonObject)?.get("label") as? JsonPrimitive)?.contentOrNull,
+            typingValue = ((o["input"] as? JsonObject)?.get("value") as? JsonPrimitive)?.contentOrNull,
         )
     }
 
