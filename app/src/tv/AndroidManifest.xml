@@ -13,14 +13,16 @@
         <service android:name=".core.NexusAccessibilityService" tools:node="remove" />
         <service android:name=".media.NexusMediaListener" tools:node="remove" />
 
+        <!-- Fire TV runs the same app as the Samsung TV (the Nexus TV web app) full screen. -->
+        <activity android:name=".TvActivity" tools:node="remove" />
         <activity
-            android:name=".TvActivity"
+            android:name=".web.WebTvActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="landscape"
             android:banner="@drawable/tv_banner"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
-            android:windowSoftInputMode="adjustResize"
+            android:hardwareAccelerated="true"
             android:theme="@style/Theme.Nexus">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -28,5 +30,12 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".web.NativePlayerActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:hardwareAccelerated="true"
+            android:theme="@style/Theme.Nexus" />
     </application>
 </manifest>
