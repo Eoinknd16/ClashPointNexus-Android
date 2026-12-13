@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,12 +78,13 @@ private class SupportAdmin(private val key: String) {
     suspend fun live(id: String, on: Boolean) {
         Http.postJson("${Support.SERVER}/api/admin/devices/$id/live", (if (on) "{}" else """{"off":true}"""), h)
     }
-    suspend fun command(id: String, type: String, payload: Map<String, String> = emptyMap()) {
+    /** Queues a fix; the answer says whether the TV is connected (so it arrives now) or not. */
+    suspend fun command(id: String, type: String, payload: Map<String, String> = emptyMap()): JsonObject {
         val body = buildJsonObject {
             put("type", type)
             put("payload", JsonObject(payload.mapValues { JsonPrimitive(it.value) }))
         }
-        Http.postJson("${Support.SERVER}/api/admin/devices/$id/commands", body.toString(), h)
+        return Http.json.parseToJsonElement(Http.postJson("${Support.SERVER}/api/admin/devices/$id/commands", body.toString(), h)) as? JsonObject ?: JsonObject(emptyMap())
     }
 }
 
@@ -121,22 +123,58 @@ fun FamilyTvsScreen() {
             runCatching { admin.devices() }
                 .onSuccess { devices = it; status = null }
                 .onFailure { status = if (it is com.eoinknd16.nexus.core.HttpException && it.code == 401) "Wrong admin key" else "Can't reach the support server: ${it.describe()}" }
-            delay(4000)
+            delay(2000)
         }
     }
+    // The last thing sent, followed until the TV answers, so it's always clear what happened.
+    var watching by remember { mutableStateOf<Pair<String, String>?>(null) } // command id to label
     fun act(label: String, block: suspend SupportAdmin.() -> Unit) {
         val a = admin ?: return
         scope.launch {
-            status = runCatching { a.block() }.fold({ "$label: sent" }, { "$label failed: ${it.describe()}" })
+            status = runCatching { a.block() }.fold({ "$label: done" }, { "$label failed: ${it.describe()}" })
             refreshTick++
         }
     }
+    fun send(id: String, label: String, type: String, payload: Map<String, String> = emptyMap()) {
+        val a = admin ?: return
+        scope.launch {
+            runCatching { a.command(id, type, payload) }.onSuccess { r ->
+                watching = (r.s("id") ?: "") to label
+                status = when {
+                    !r.b("approved") -> "$label: waiting. Approve this TV first; until then it ignores fixes."
+                    r.b("connected") -> "$label: sent to the TV…"
+                    else -> "$label: queued. That TV isn't connected (Nexus closed or TV off); it gets this the moment Nexus opens."
+                }
+            }.onFailure { status = "$label failed: couldn't reach the support server (${it.describe()})" }
+            refreshTick++
+        }
+    }
+    // When the TV answers, say so.
+    LaunchedEffect(devices, watching) {
+        val (cid, label) = watching ?: return@LaunchedEffect
+        val c = devices.asSequence().flatMap { it.a("commands").asSequence() }.mapNotNull { it as? JsonObject }.firstOrNull { it.s("id") == cid } ?: return@LaunchedEffect
+        if (c.l("doneAt") > 0) {
+            status = if (c.b("ok")) "✓ $label: ${c.s("result") ?: "done"}" else "✗ $label failed on the TV: ${c.s("result") ?: "unknown"}"
+            watching = null
+        }
+    }
+    val server by com.eoinknd16.nexus.support.HelpWatch.connected.collectAsState()
 
     NexusBackdrop(intensity = 0.4f) {
         Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
             ScreenHeader("Family TVs", "Remote support")
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                status?.let { Text(it, color = if (it.contains("fail") || it.contains("Can't") || it.contains("Wrong")) Nx.Danger else Nx.Lime, style = MaterialTheme.typography.labelMedium) }
+                if (admin != null) Text(
+                    when (server) { true -> "● Connected to your support server: help requests notify this phone"; false -> "○ Can't reach the support server right now"; else -> "Connecting…" },
+                    color = if (server == false) Nx.Danger else Nx.Muted, style = MaterialTheme.typography.labelSmall,
+                )
+                status?.let {
+                    val bad = it.contains("fail") || it.startsWith("✗") || it.contains("Can't") || it.contains("Wrong")
+                    val waiting = it.contains("queued") || it.contains("waiting")
+                    com.eoinknd16.nexus.ui.KitCard {
+                        Text(it, color = if (bad) Nx.Danger else if (waiting) Nx.Amber else Nx.Lime, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
                 if (admin == null) {
                     var entry by remember { mutableStateOf("") }
                     HoloPanel(Modifier.fillMaxWidth()) {
@@ -160,7 +198,7 @@ fun FamilyTvsScreen() {
                         Modifier.fillMaxWidth().nexusPress({
                             selected = if (selected == id) null else id; prefs.edit().putString("sel", selected).apply()
                             // Opening a TV asks it for a report (TVs send nothing unless asked).
-                            if (selected == id && d.b("approved")) act("Status request") { command(id, "status") }
+                            if (selected == id && d.b("approved")) send(id, "Status request", "status")
                         })
                             .background(if (selected == id) Nx.Cyan.copy(alpha = 0.10f) else Color.Transparent).padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -169,7 +207,10 @@ fun FamilyTvsScreen() {
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(d.s("name") ?: id, color = Nx.Text, fontWeight = FontWeight.SemiBold)
-                            Text("${d.s("platform")} · v${d.s("version") ?: "?"} · ${ago(d.l("lastSeen"))}", color = Nx.Muted, style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                (if (online) "Connected now" else "Not connected · seen ${ago(d.l("lastSeen"))}") + " · ${d.s("platform")} · v${d.s("version") ?: "?"}",
+                                color = if (online) Nx.Lime else Nx.Muted, style = MaterialTheme.typography.labelSmall,
+                            )
                         }
                         val askedHelp = d.l("helpAt") > 0L && !d.b("helpDone") && System.currentTimeMillis() - d.l("helpAt") < 24 * 3_600_000
                         when {
@@ -183,7 +224,6 @@ fun FamilyTvsScreen() {
                 val d = devices.firstOrNull { it.s("id") == selected } ?: return@Column
                 val id = d.s("id")!!
                 val st = d.o("status") ?: JsonObject(emptyMap())
-                val live = d.b("live")
 
                 HudLabel(d.s("name") ?: "TV")
                 HoloPanel(Modifier.fillMaxWidth()) {
@@ -194,7 +234,7 @@ fun FamilyTvsScreen() {
                         NexusButton("Rename") { act("Rename") { update(id, buildJsonObject { put("name", name) }) } }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Info("Status", (if (d.b("online")) "Nexus open" else "Nexus closed") + " · last checked in ${ago(d.l("lastSeen"))}")
+                    Info("Status", if (d.b("online")) "Connected: fixes arrive in a second or two" else "Not connected: Nexus is closed or the TV is off (seen ${ago(d.l("lastSeen"))}). Fixes wait and arrive when Nexus opens.", bad = !d.b("online"))
                     Info("Report", if (d.l("statusAt") > 0) "from ${ago(d.l("statusAt"))}" else "none yet: tap Get status")
                     Info("App", "${d.s("platform")} · Nexus v${d.s("version") ?: "?"}")
                     st.s("model")?.let { Info("Device", it) }
@@ -211,42 +251,48 @@ fun FamilyTvsScreen() {
                         NexusButton("Approve", filled = true) { act("Approve") { update(id, buildJsonObject { put("approved", true) }) } }
                     }
                 }
+                val asked = d.l("helpAt") > 0L && !d.b("helpDone")
+                if (asked) com.eoinknd16.nexus.ui.KitCard {
+                    Text("Asked for help ${ago(d.l("helpAt"))}", color = Nx.Amber, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    d.s("helpNote")?.let { Text(it, color = Nx.Muted, fontSize = 12.sp) }
+                    Spacer(Modifier.height(8.dp))
+                    NexusButton("Mark as sorted") { act("Marked as sorted") { update(id, buildJsonObject { put("helpDone", true) }) } }
+                }
                 if (!d.b("approved")) return@Column
 
                 HudLabel("Quick fixes")
                 var confirmReset by remember { mutableStateOf(false) }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NexusButton("Get status", filled = true) { act("Status request") { command(id, "status") } }
-                    NexusButton("Re-sync Stremio") { act("Re-sync") { command(id, "resync") } }
-                    NexusButton("Clear cache") { act("Clear cache") { command(id, "clearCache") } }
-                    NexusButton("Restart app") { act("Restart") { command(id, "restart") } }
-                    NexusButton("Check for update") { act("Update check") { command(id, "checkUpdate") } }
-                    NexusButton("Get logs") { act("Logs") { command(id, "sendLogs") } }
+                    NexusButton("Get status", filled = true) { send(id, "Status request", "status") }
+                    NexusButton("Re-sync Stremio") { send(id, "Re-sync", "resync") }
+                    NexusButton("Clear cache") { send(id, "Clear cache", "clearCache") }
+                    NexusButton("Restart app") { send(id, "Restart", "restart") }
+                    NexusButton("Check for update") { send(id, "Update check", "checkUpdate") }
+                    NexusButton("Get logs") { send(id, "Logs", "sendLogs") }
                     NexusButton("Reset app", accent = Nx.Danger) { confirmReset = true }
                 }
                 if (confirmReset) AlertDialog(
                     onDismissRequest = { confirmReset = false },
                     title = { Text("Reset the app on this TV?") },
                     text = { Text("Keeps its Stremio login and its link to you, but clears settings, cache and watch progress kept on the TV.") },
-                    confirmButton = { TextButton({ confirmReset = false; act("Reset") { command(id, "resetApp") } }) { Text("Reset") } },
+                    confirmButton = { TextButton({ confirmReset = false; send(id, "Reset", "resetApp") }) { Text("Reset") } },
                     dismissButton = { TextButton({ confirmReset = false }) { Text("Cancel") } },
                 )
                 var msg by remember { mutableStateOf("") }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { Field(msg, { msg = it }, "Message to show on their TV") }
                     Spacer(Modifier.width(8.dp))
-                    NexusButton("Show", filled = true, enabled = msg.isNotBlank()) { val m = msg; msg = ""; act("Message") { command(id, "message", mapOf("text" to m)) } }
+                    NexusButton("Show", filled = true, enabled = msg.isNotBlank()) { val m = msg; msg = ""; send(id, "Message", "message", mapOf("text" to m)) }
                 }
 
-                HudLabel("Remote control" + if (live) " · live" else "")
+                HudLabel("Remote control")
                 Text(
-                    if (live) "Live: the TV checks in every 2 seconds for the next 10 minutes." else "Go live so presses arrive in about 2 seconds (it can take up to 2 minutes to start; Nexus must be open on the TV).",
-                    color = Nx.Muted, style = MaterialTheme.typography.bodySmall,
+                    if (d.b("online")) "Presses arrive in a second or two." else "That TV isn't connected, so presses will wait. Ask them to open Nexus.",
+                    color = if (d.b("online")) Nx.Muted else Nx.Amber, style = MaterialTheme.typography.bodySmall,
                 )
-                NexusButton(if (live) "Stop live" else "Go live", filled = !live) { act(if (live) "Stop live" else "Live") { live(id, !live) } }
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     @Composable fun K(label: String, k: String) = Box(
-                        Modifier.size(64.dp).nexusPress({ act("Key") { command(id, "key", mapOf("key" to k)) } }).background(Nx.Text.copy(alpha = 0.07f), CircleShape),
+                        Modifier.size(64.dp).nexusPress({ send(id, "Key", "key", mapOf("key" to k)) }).background(Nx.Text.copy(alpha = 0.07f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) { Text(label, color = Nx.Text, fontSize = 20.sp) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Spacer(Modifier.size(64.dp)); K("▲", "up"); Spacer(Modifier.size(64.dp)) }
@@ -257,7 +303,7 @@ fun FamilyTvsScreen() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { Field(title, { title = it }, "Open a title (IMDb id, e.g. tt0111161)") }
                     Spacer(Modifier.width(8.dp))
-                    NexusButton("Open", enabled = title.isNotBlank()) { val t = title.trim(); act("Open") { command(id, "openTitle", mapOf("id" to t)) } }
+                    NexusButton("Open", enabled = title.isNotBlank()) { val t = title.trim(); send(id, "Open", "openTitle", mapOf("id" to t)) }
                 }
 
                 HudLabel("Addons")
@@ -276,7 +322,7 @@ fun FamilyTvsScreen() {
                             onDismissRequest = { removing = null },
                             title = { Text("Remove ${a.s("name")}?") },
                             text = { Text(if (st.o("stremio")?.b("linked") == true) "Removes it from their TV and their Stremio account." else "Removes it from their TV.") },
-                            confirmButton = { TextButton({ removing = null; act("Remove addon") { command(id, "removeAddon", mapOf("url" to (a.s("url") ?: ""))) } }) { Text("Remove") } },
+                            confirmButton = { TextButton({ removing = null; send(id, "Remove addon", "removeAddon", mapOf("url" to (a.s("url") ?: ""))) }) { Text("Remove") } },
                             dismissButton = { TextButton({ removing = null }) { Text("Cancel") } },
                         )
                     }
@@ -284,7 +330,7 @@ fun FamilyTvsScreen() {
                     var url by remember { mutableStateOf("") }
                     Field(url, { url = it }, "Addon manifest URL to add", keyboard = KeyboardType.Uri)
                     Spacer(Modifier.height(8.dp))
-                    NexusButton("Add addon", filled = true, enabled = url.isNotBlank()) { val u = url.trim(); url = ""; act("Add addon") { command(id, "addAddon", mapOf("url" to u)) } }
+                    NexusButton("Add addon", filled = true, enabled = url.isNotBlank()) { val u = url.trim(); url = ""; send(id, "Add addon", "addAddon", mapOf("url" to u)) }
                 }
 
                 HudLabel("Problems")

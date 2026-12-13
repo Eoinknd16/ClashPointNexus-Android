@@ -33,6 +33,8 @@ class NexusApp : Application() {
         container = AppContainer(this)
         // Fire TV runs the Nexus TV web app, which does its own support check-ins.
         if (BuildConfig.FLAVOR != "tv") com.eoinknd16.nexus.support.Support.start(this, container)
+        // Family TVs asking for help: a notification within seconds (only once the admin key is set).
+        if (BuildConfig.FLAVOR != "tv") com.eoinknd16.nexus.support.HelpWatch.start(this, container.scope)
         com.eoinknd16.nexus.support.PairedTvs.init(this)
         com.eoinknd16.nexus.media.Watched.init(this)
         com.eoinknd16.nexus.media.Iptv.init(this)
