@@ -318,7 +318,6 @@ private fun Actions(
     FlowRow(
         Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         com.eoinknd16.nexus.ui.KitButton(if (busy) "Finding…" else resumeLabel, icon = Icons.Filled.PlayArrow, primary = true) { if (!busy) onPlay() }
