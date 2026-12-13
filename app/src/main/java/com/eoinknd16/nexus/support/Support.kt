@@ -206,6 +206,19 @@ object Support {
                     "openTitle" -> openTitle(c, p("id") ?: error("no id"))
                     "restart" -> { after = { restart(app) }; "Restarting" }
                     "resetApp" -> { resetApp(app, c); after = { restart(app) }; "Reset done, restarting" }
+                    "setTheme" -> {
+                        val folder = p("folder") ?: error("no theme")
+                        val t = com.eoinknd16.nexus.ui.settings.CommunityThemes.list().firstOrNull { it.folder == folder } ?: error("No theme called $folder")
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            c.editLook("Theme") { com.eoinknd16.nexus.ui.settings.CommunityThemes.install(it, t, com.eoinknd16.nexus.ui.settings.CommunityThemes.Where.Everywhere) }
+                        }
+                        "Theme: ${t.name}"
+                    }
+                    "iptvAdd" -> {
+                        val url = p("url")?.takeIf { it.startsWith("http") } ?: error("Not a link")
+                        com.eoinknd16.nexus.media.Iptv.add(p("name") ?: "", url, p("epg") ?: "")
+                        "Added ${p("name") ?: "playlist"} to Live TV"
+                    }
                     "setSetting" -> error("Not supported on Fire TV yet")
                     else -> error("Unknown fix: $type")
                 }

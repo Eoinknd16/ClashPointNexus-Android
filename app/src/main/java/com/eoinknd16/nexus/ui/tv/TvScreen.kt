@@ -312,13 +312,17 @@ fun TvScreen() {
             }
             LazyColumn(
                 // Room at the bottom for the mini player.
-                contentPadding = PaddingValues(top = 12.dp, bottom = 110.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 110.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
                 if (addons.none { "stream" in it.resources }) {
                     item { NoAddonsBanner { nav.navigate(Routes.SETTINGS) } }
                 }
-                if (tv.layout == com.eoinknd16.nexus.look.TvLayout.Hero && !editing) {
+                // The Nexus Watch page opens on what you were last watching.
+                val lastWatched = if (!editing && tv.showContinue) progress.values.filter { it.type == type && it.isResumable }.maxByOrNull { it.updatedAt } else null
+                if (lastWatched != null) {
+                    item(key = "continueHero") { ContinueHero(lastWatched, open) }
+                } else if (tv.layout == com.eoinknd16.nexus.look.TvLayout.Hero && !editing) {
                     val featured = shown.firstOrNull()?.items.orEmpty().ifEmpty { picks }
                     if (featured.isNotEmpty()) item(key = "hero") { HeroBanner(featured.take(6), open) }
                 }
