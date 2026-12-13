@@ -958,6 +958,8 @@ data class TvStyle(
     val cinemaCentered: Boolean = false,
     /** Cinema layout: list every row down the right side. */
     val cinemaRowList: Boolean = false,
+    /** Cinema layout: full-screen artwork behind the row. Lite themes turn it off (just the background colour). */
+    val cinemaArt: Boolean = true,
 )
 
 @Serializable
