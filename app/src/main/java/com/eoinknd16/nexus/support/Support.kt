@@ -190,7 +190,7 @@ object Support {
                     }
                     "subtitles" -> onPlayer { it.setSubtitle(p("lang") ?: "off"); "Subtitles ${p("lang")}" }
                     "playTitle" -> playTitle(c, payload)
-                    "message" -> { message.value = (if (payload["pairedOk"] != null) "✓ " else "") + (p("text") ?: ""); "Shown" }
+                    "message" -> { val t = (if (payload["pairedOk"] != null) "✓ " else "") + (p("text") ?: ""); message.value = message.value?.let { "$it\n\n$t" } ?: t; "Shown" }
                     "resync" -> { val r = c.media.stremioSync(); "Synced: ${r.addons} addons, ${r.libraryItems} in library" }
                     "addAddon" -> addAddon(c, p("url") ?: error("no url"))
                     "removeAddon" -> removeAddon(c, p("url") ?: error("no url"))
