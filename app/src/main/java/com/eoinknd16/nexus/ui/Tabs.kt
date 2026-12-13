@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Devices
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.SettingsRemote
@@ -61,12 +64,12 @@ private val TABS = listOf(
     Tab("Home", Routes.HOME, Icons.Filled.Home),
     Tab("Watch", Routes.TV, Icons.Filled.Movie),
     Tab("Remote", Routes.TV_REMOTE, Icons.Filled.SettingsRemote),
-    Tab("Market", Routes.MARKET, Icons.Filled.ShoppingBag),
     Tab("Devices", Routes.DEVICES, Icons.Filled.Devices),
+    Tab("You", Routes.SETTINGS, Icons.Filled.Person),
 )
 
-/** Routes that show the bar along the bottom (the launcher's home screen has its own dock). */
-val TAB_ROUTES = setOf(Routes.TV, Routes.TV_REMOTE, Routes.MARKET, Routes.DEVICES)
+/** Routes that show the dock along the bottom (the launcher's home screen has its own dock). */
+val TAB_ROUTES = setOf(Routes.TV, Routes.TV_REMOTE, Routes.MARKET, Routes.DEVICES, Routes.SETTINGS)
 
 /**
  * The bar along the bottom of Watch, Remote, Market and Devices. It sits above Android's own
@@ -74,28 +77,31 @@ val TAB_ROUTES = setOf(Routes.TV, Routes.TV_REMOTE, Routes.MARKET, Routes.DEVICE
  */
 @Composable
 fun NexusTabBar(current: String?) {
+    // The floating dock: five places, the one you're in is a white pill with its name.
     val nav = LocalNav.current
     val ctx = LocalContext.current
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)) {
         Row(
-            Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(22.dp))
-                .background(Color(0xF0141419)).border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp)),
-            horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically,
+            Modifier.fillMaxWidth().height(62.dp).clip(CircleShape)
+                .background(Color(0xE6161619)).border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape).padding(horizontal = 7.dp),
+            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
         ) {
             TABS.forEach { t ->
                 val on = t.route == current
-                Column(
-                    Modifier.size(width = 64.dp, height = 56.dp).nexusPress({
-                        if (on) return@nexusPress
-                        if (t.route == Routes.HOME) {
-                            // Back to the launcher's home screen, wherever this section's window is.
-                            ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NEW_TASK))
-                        } else nav.navigate(t.route)
-                    }),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                Row(
+                    Modifier.height(48.dp).clip(CircleShape).background(if (on) Color.White else Color.Transparent)
+                        .nexusPress({
+                            if (on) return@nexusPress
+                            if (t.route == Routes.HOME) {
+                                // Back to the launcher's home screen, wherever this section's window is.
+                                ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NEW_TASK))
+                            } else nav.navigate(t.route)
+                        })
+                        .padding(horizontal = if (on) 16.dp else 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(t.icon, null, tint = if (on) Color.White else Color(0xFF7A7A84), modifier = Modifier.size(24.dp))
-                    Text(t.label, color = if (on) Color.White else Color(0xFF7A7A84), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Icon(t.icon, t.label, tint = if (on) Color(0xFF0A0A0D) else Color(0xFF8A8A94), modifier = Modifier.size(22.dp))
+                    if (on) { Spacer(Modifier.width(8.dp)); Text(t.label, color = Color(0xFF0A0A0D), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold) }
                 }
             }
         }
@@ -127,7 +133,7 @@ private fun RowCard(icon: ImageVector, title: String, detail: String, dot: Color
     }
 }
 
-/** Devices: every PC and TV linked to this phone, with the one thing you'd want to do with each. */
+/** Devices: your own screens and the family's, in one list, each one tap from what you'd do with it. */
 @Composable
 fun DevicesScreen() {
     val nav = LocalNav.current
@@ -138,21 +144,43 @@ fun DevicesScreen() {
     val saved by c.pcSaved.state.collectAsState()
     val active by c.pcStore.state.collectAsState()
     val pcs = com.eoinknd16.nexus.link.allPcs(active, saved)
-    NexusBackdrop(intensity = 0.3f) {
+    val here = tvs.size + pcs.size
+    NexusBackdrop(intensity = 0.25f) {
         Column(Modifier.fillMaxSize()) {
-            ScreenHeader("Devices", "Everything linked to this phone")
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                HudLabel("PCs")
-                if (pcs.isEmpty()) RowCard(Icons.Filled.Computer, "Link a PC", "Open Nexus on the PC; it shows a code to type here", action = "Pair") { nav.navigate(Routes.PC) }
-                pcs.forEach { pc -> RowCard(Icons.Filled.Computer, pc.displayName, "Remote, wake, send shows", Color(0xFF46D38A), "Open") { nav.navigate(Routes.PC) } }
-                HudLabel("TVs")
-                if (tvs.isEmpty()) RowCard(Icons.Filled.Tv, "Pair a TV", "Samsung or Fire TV running Nexus", action = "Pair") { nav.navigate(Routes.TV_REMOTE) }
-                tvs.forEach { tv -> RowCard(Icons.Filled.Tv, tv.name, tv.platform, Color(0xFF46D38A), "Remote") { nav.navigate(Routes.TV_REMOTE) } }
-                HudLabel("Family TVs")
-                RowCard(Icons.Filled.SupportAgent, "Family TVs", "See who asked for help and fix their TV from here", action = "Open") { nav.navigate(Routes.FAMILY_TVS) }
-                Spacer(Modifier.height(8.dp))
-                Text("Family TVs only answer when you ask. Nothing is sent from them otherwise.", color = Nx.Muted, style = MaterialTheme.typography.labelSmall)
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 18.dp, end = 16.dp, top = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                KitTitle("Devices", if (here == 0) "Pair your TV or PC" else "$here here", Modifier.weight(1f))
+                KitIconButton(Icons.Filled.Add, "Pair a screen", accent = true) { nav.navigate(Routes.TV_REMOTE) }
             }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                KitSection("Here")
+                if (tvs.isEmpty() && pcs.isEmpty()) {
+                    DeviceCard(Icons.Filled.Tv, "Pair a TV", "Samsung or Fire TV running Nexus", false) { nav.navigate(Routes.TV_REMOTE) }
+                    DeviceCard(Icons.Filled.Computer, "Link a PC", "Open Nexus on the PC; it shows a code to type here", false) { nav.navigate(Routes.PC) }
+                }
+                tvs.forEach { tv -> DeviceCard(Icons.Filled.Tv, tv.name, tv.platform.ifBlank { "TV" } + " · remote", true) { nav.navigate(Routes.TV_REMOTE) } }
+                pcs.forEach { pc -> DeviceCard(Icons.Filled.Computer, pc.displayName, "Remote, wake, send shows", false) { nav.navigate(Routes.PC) } }
+                KitSection("Family")
+                DeviceCard(Icons.Filled.SupportAgent, "Family TVs", "See who asked for help and fix their TV from here", false) { nav.navigate(Routes.FAMILY_TVS) }
+                Text("Family TVs only answer when you ask. Nothing is sent from them otherwise.", color = Nx.Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp))
+                Spacer(Modifier.height(96.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceCard(icon: ImageVector, title: String, detail: String, accent: Boolean, onClick: () -> Unit) {
+    KitCard(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(if (accent) Nx.Cyan else Color.White.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Nx.Text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text(detail, color = Nx.Muted, fontSize = 12.sp, maxLines = 2)
+            }
+            Text("›", color = Nx.Muted, fontSize = 20.sp)
         }
     }
 }

@@ -112,7 +112,7 @@ import kotlin.math.roundToInt
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CustomizeScreen() {
+fun CustomizeScreen(initialSection: String? = null, initialQuery: String = "") {
     val c = appContainer()
     val nav = LocalNav.current
     val context = LocalContext.current
@@ -121,8 +121,8 @@ fun CustomizeScreen() {
     fun pal(t: (Palette) -> Palette) = edit { it.copy(palette = t(it.palette)) }
 
     // Overview -> one group at a time, or search across everything.
-    var openSection by rememberSaveable { mutableStateOf<String?>(null) }
-    var query by rememberSaveable { mutableStateOf("") }
+    var openSection by rememberSaveable { mutableStateOf(initialSection) }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
     val canUndo by c.canUndo.collectAsStateWithLifecycle()
     androidx.activity.compose.BackHandler(enabled = openSection != null || query.isNotEmpty()) {
         if (query.isNotEmpty()) query = "" else openSection = null
