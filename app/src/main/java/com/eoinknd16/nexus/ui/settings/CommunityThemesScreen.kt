@@ -324,10 +324,18 @@ fun CommunityThemesScreen() {
                     if (!com.eoinknd16.nexus.ui.fx.TvMode.enabled) item(span = { GridItemSpan(maxLineSpan) }) {
                         HoloPanel(Modifier.fillMaxWidth()) {
                             Text("Home screen layout", style = MaterialTheme.typography.titleMedium, color = Nx.Text)
-                            Text("Big clock, what's up next, Remote / Wake the PC / Movies & TV / Markets tiles and search, like the Nexus design. Your dock stays. Undo puts your old home back.", color = Nx.Muted, style = MaterialTheme.typography.bodySmall)
+                            Text("The Nexus design for your home screen: its look, a big clock, Up next, Remote / Wake the PC / Movies & TV / Markets tiles and search. Your dock and Movies & TV theme stay. Undo puts your old home back.", color = Nx.Muted, style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(10.dp))
+                            val homeScope = androidx.compose.runtime.rememberCoroutineScope()
                             NexusButton("Use the Nexus home layout", icon = Icons.Filled.Home, filled = true) {
-                                c.editLook("Home layout") { it.copy(home = it.home.copy(blocks = com.eoinknd16.nexus.look.HomeLayout.nexusBlocks(), showHeadings = false)) }
+                                homeScope.launch {
+                                    // The Nexus look comes with it (fonts, colours, filled tiles), as in the design.
+                                    val nexus = runCatching { CommunityThemes.list().firstOrNull { it.folder == "Nexus" } }.getOrNull()
+                                    c.editLook("Home layout") { l ->
+                                        val styled = if (nexus != null) CommunityThemes.install(l, nexus, CommunityThemes.Where.Home) else l
+                                        styled.copy(home = styled.home.copy(blocks = com.eoinknd16.nexus.look.HomeLayout.nexusBlocks(), showHeadings = false))
+                                    }
+                                }
                             }
                         }
                     }

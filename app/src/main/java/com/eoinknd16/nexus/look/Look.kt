@@ -330,6 +330,8 @@ sealed class HomeBlock {
         val maxAgeHours: Int = 72,
         /** Small × on app cards to hide them until something new starts. */
         val showDismiss: Boolean = true,
+        /** One big "Up next" card over the title's artwork, with Play here / On the TV (the Nexus design). */
+        val card: Boolean = false,
     ) : HomeBlock()
 
     @Serializable
@@ -880,8 +882,8 @@ data class HomeLayout(
 
         /** The home screen from the Nexus mockups: big clock, what's up next, four quick tiles, search. Keeps the dock. */
         fun nexusBlocks(): List<HomeBlock> = listOf(
-            HomeBlock.Clock(sizeSp = 84f, showSeconds = false, showWeather = true),
-            HomeBlock.Resume(title = "Up next", showApps = false, maxItems = 1),
+            HomeBlock.Clock(sizeSp = 84f, showSeconds = false, showWeather = true, showPcStatus = false),
+            HomeBlock.Resume(title = "Up next", showApps = false, maxItems = 1, card = true),
             HomeBlock.Tiles(
                 title = "", columns = 2, aspect = 2.3f, tileLayout = TileLayout.Inline,
                 tiles = listOf(
