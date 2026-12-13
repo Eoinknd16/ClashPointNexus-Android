@@ -230,7 +230,13 @@ open class MainActivity : ComponentActivity() {
                         }
                         composable(Routes.PLAYER) { PlayerScreen() }
                         composable(Routes.PC) { PcScreen() }
-                        composable(Routes.SETTINGS) { com.eoinknd16.nexus.ui.settings.CustomizeScreen() }
+                        composable(Routes.SETTINGS) { com.eoinknd16.nexus.ui.settings.YouScreen() }
+                        composable(Routes.SET_SECTION, arguments = listOf(navArgument("section") { type = NavType.StringType })) { e ->
+                            com.eoinknd16.nexus.ui.settings.CustomizeScreen(initialSection = e.arguments?.getString("section"))
+                        }
+                        composable(Routes.SET_SEARCH, arguments = listOf(navArgument("q") { type = NavType.StringType })) { e ->
+                            com.eoinknd16.nexus.ui.settings.CustomizeScreen(initialQuery = e.arguments?.getString("q") ?: "")
+                        }
                         composable(Routes.ADDONS) { AddonsScreen() }
                         composable(Routes.CUSTOMIZE) { CustomizeScreen() }
                         composable(Routes.SPOTIFY) { com.eoinknd16.nexus.ui.spotify.SpotifyScreen() }
@@ -344,7 +350,7 @@ class SectionActivity : MainActivity() {
 
     companion object {
         val SECTIONS = linkedMapOf(
-            Routes.TV to "Movies & TV", Routes.TV_REMOTE to "Remote", Routes.SETTINGS to "Settings", Routes.CUSTOMIZE to "Settings",
+            Routes.TV to "Movies & TV", Routes.TV_REMOTE to "Remote", Routes.SETTINGS to "You", Routes.CUSTOMIZE to "Settings",
             Routes.MARKETS to "Markets", Routes.PC to "PC remote", Routes.FAMILY_TVS to "Family TVs", Routes.SPOTIFY to "Spotify", Routes.THEMES to "Themes", Routes.DEVICES to "Devices", Routes.MARKET to "Market",
         )
         fun opensSeparately(route: String) = !com.eoinknd16.nexus.ui.fx.TvMode.enabled && route in SECTIONS

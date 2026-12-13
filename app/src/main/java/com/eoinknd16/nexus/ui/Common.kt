@@ -76,6 +76,11 @@ object Routes {
     const val LIVE = "live"
     const val DEVICES = "devices"
     const val MARKET = "market"
+    /** One settings section on its own page ("You" opens these), or a settings search. */
+    const val SET_SECTION = "set/{section}"
+    const val SET_SEARCH = "setsearch/{q}"
+    fun setSection(name: String) = "set/${android.net.Uri.encode(name)}"
+    fun setSearch(q: String) = "setsearch/${android.net.Uri.encode(q)}"
 
     fun detail(type: String, id: String) = "detail/$type/${android.net.Uri.encode(id)}"
 }
@@ -83,22 +88,17 @@ object Routes {
 /** Top bar for every inner screen: back chevron + HUD-style title. */
 @Composable
 fun ScreenHeader(title: String, subtitle: String? = null, actions: @Composable () -> Unit = {}) {
+    // The rebuilt look: a round back button and the page's actions on one line, then a big title.
     val nav = LocalNav.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(40.dp).nexusPress({ goBack(nav, ctx) }).clip(nexusShape(0.57f)).background(Nx.Cyan.copy(alpha = 0.08f)),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Nx.Cyan) }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, color = Nx.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(hud(subtitle), style = MaterialTheme.typography.labelSmall, color = Nx.Muted, maxLines = 1)
+    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            KitIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back") { goBack(nav, ctx) }
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
+        Spacer(Modifier.size(8.dp))
+        KitTitle(title, subtitle?.takeIf { it.isNotBlank() })
     }
 }
 
