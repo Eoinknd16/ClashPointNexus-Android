@@ -76,6 +76,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -191,6 +192,10 @@ fun RemoteScreen() {
     var panelOpen by remember { mutableStateOf(false) }
     var linkTick by remember { mutableStateOf(0) }
     var choices by remember { mutableStateOf<List<LocalTv>?>(null) }
+    // Type on the TV with the phone's keyboard: opens by itself when a text box is open on the TV.
+    var typeOpen by remember(screen?.key) { mutableStateOf(false) }
+    var typed by remember(screen?.key) { mutableStateOf<String?>(null) }
+    var typeDismissed by remember(screen?.key) { mutableStateOf(false) }
     val local = remember(screen?.key, linkTick, menu) { (screen as? Screen.Tv)?.let { SamsungLocal.linked(it.tv.deviceId) } }
 
     NexusBackdrop(intensity = 0.25f) {
@@ -245,6 +250,7 @@ fun RemoteScreen() {
                             @Composable fun item(label: String, go: () -> Unit) = androidx.compose.material3.DropdownMenuItem(text = { Text(label, color = Nx.Text) }, onClick = { menu = false; go() })
                             item("Search on ${screen?.name ?: "the screen"}") { screen?.let { Screens.choose(it) }; nav.navigate(Routes.SEARCH) }
                             item("Menu key") { key("menu") }
+                            if (screen is Screen.Tv) item("Type on ${screen.name}") { typeOpen = true }
                             item("Pair a TV") { pairing = true }
                             if (screen is Screen.Pc) item("Full PC remote") { scope.launch { c.pc.switchTo(screen.cfg.key); nav.navigate(Routes.PC) } }
                             if (screen is Screen.Tv) item("Unpair ${screen.name}") { unpair = true }
@@ -269,6 +275,26 @@ fun RemoteScreen() {
                     Text(note.orEmpty(), color = Nx.Danger, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 16.dp).nexusPress({ note = null }))
                 }
                 LaunchedEffect(note) { if (note != null) { kotlinx.coroutines.delay(6000); note = null } }
+                val tvScreen = screen as? Screen.Tv
+                LaunchedEffect(state?.typing) { if (state?.typing != true) typeDismissed = false }
+                val showType = tvScreen != null && (typeOpen || (state?.typing == true && !typeDismissed))
+                AnimatedVisibility(showType, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    if (tvScreen != null) TypePanel(
+                        label = state?.typingLabel ?: "Search",
+                        start = state?.typingValue.orEmpty(),
+                        tvName = tvScreen.name,
+                        onText = { t -> typed = t },
+                        onSend = { t -> act(tvScreen.name) { PairedTvs.send(tvScreen.tv, "type", mapOf("text" to t, "submit" to "true")) }; typeOpen = false },
+                        onClose = { typeOpen = false; typeDismissed = true },
+                    )
+                }
+                // Send what's typed as you go (a moment after you stop), so the TV shows it live.
+                LaunchedEffect(typed) {
+                    val t = typed ?: return@LaunchedEffect
+                    val s = tvScreen ?: return@LaunchedEffect
+                    kotlinx.coroutines.delay(450)
+                    runCatching { PairedTvs.send(s.tv, "type", mapOf("text" to t)) }
+                }
 
                 if (screen == null) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -786,5 +812,32 @@ fun PairPanel() {
                 }
             }
         }
+    }
+}
+
+/** The phone's keyboard for a text box on the TV: what you type shows on the TV as you go; Search sends it. */
+@Composable
+private fun TypePanel(label: String, start: String, tvName: String, onText: (String) -> Unit, onSend: (String) -> Unit, onClose: () -> Unit) {
+    var text by remember { mutableStateOf(start) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            .background(Nx.Text.copy(alpha = 0.06f), RoundedCornerShape(16.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Typing on $tvName", color = Nx.Cyan, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClose) { Text("Close", color = Nx.Muted) }
+        }
+        OutlinedTextField(
+            value = text, onValueChange = { text = it; onText(it) }, singleLine = true,
+            placeholder = { Text(label, color = Nx.Muted) },
+            keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSend(text) }),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Nx.Text, unfocusedTextColor = Nx.Text, focusedBorderColor = Nx.Cyan),
+        )
+        NexusButton("Send to TV", filled = true) { onSend(text) }
     }
 }
