@@ -194,7 +194,7 @@ fun MarketScreen() {
  * picked; anyone still on a theme that was removed moves to Nexus. Runs once per install.
  */
 object ThemeDefaults {
-    private val KEPT = setOf("Nexus", "Record Crate", "Late Night Guide", "Holo Deck", "The Weekly", "Constellation")
+    private val KEPT = setOf("Nexus", "Classic", "Crimson Cinema", "Crimson Spotlight", "Crimson Channels", "Record Crate", "Late Night Guide", "Holo Deck", "The Weekly", "Constellation")
 
     suspend fun ensure(c: com.eoinknd16.nexus.AppContainer, ctx: android.content.Context) {
         val prefs = ctx.getSharedPreferences("theme_defaults", android.content.Context.MODE_PRIVATE)

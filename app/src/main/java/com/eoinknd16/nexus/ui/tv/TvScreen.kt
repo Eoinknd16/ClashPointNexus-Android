@@ -299,14 +299,15 @@ fun TvScreen() {
             val shown = if (editing) all else all.filter { it.key !in tv.hiddenRows }
             val order = shown.map { it.key }
 
-            // Cinema layout: full-screen art and one row at a time.
-            if (tv.layout == com.eoinknd16.nexus.look.TvLayout.Cinema && !editing) {
+            // Cinema and the themed layouts (crate, guide, cover-flow, magazine, constellation): one row at a time.
+            if ((tv.layout == com.eoinknd16.nexus.look.TvLayout.Cinema || tv.layout in THEMED_LAYOUTS) && !editing) {
                 val cinemaRows = buildList {
                     if (tv.showContinue && continueItems.isNotEmpty()) add(CinemaRow("Continue watching", continueItems) { item -> progress["${item.type}:${item.id}"]?.fraction })
                     if (picks.isNotEmpty()) add(CinemaRow("Picked for you", picks) { null })
                     shown.filter { it.items.isNotEmpty() }.forEach { r -> add(CinemaRow(r.label, r.items, vm::progressFor)) }
                 }
                 if (cinemaRows.isEmpty()) LoadingBlock("Scanning catalogs…")
+                else if (tv.layout in THEMED_LAYOUTS) ThemedShell(tv.layout, cinemaRows, onOpen = open, onPlay = { item -> AutoPlay.request(item.type, item.id, onTv = false); open(item) })
                 else CinemaShell(cinemaRows, onOpen = open, onPlay = { item -> AutoPlay.request(item.type, item.id, onTv = false); open(item) })
                 return@Column
             }
@@ -319,7 +320,7 @@ fun TvScreen() {
                     item { NoAddonsBanner { nav.navigate(Routes.SETTINGS) } }
                 }
                 // The Nexus Watch page opens on what you were last watching.
-                val lastWatched = if (!editing && tv.showContinue) progress.values.filter { it.type == type && it.isResumable }.maxByOrNull { it.updatedAt } else null
+                val lastWatched = if (!editing && tv.showContinue && tv.layout != com.eoinknd16.nexus.look.TvLayout.Rows) progress.values.filter { it.type == type && it.isResumable }.maxByOrNull { it.updatedAt } else null
                 if (lastWatched != null) {
                     item(key = "continueHero") { ContinueHero(lastWatched, open) }
                 } else if (tv.layout == com.eoinknd16.nexus.look.TvLayout.Hero && !editing) {
