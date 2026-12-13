@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +79,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import kotlinx.coroutines.launch
 
 /** One theme from the shared community repo (the same list the PC and both TV apps show). */
 data class CommunityTheme(
@@ -291,6 +293,24 @@ fun CommunityThemesScreen() {
                     columns = GridCells.Adaptive(160.dp), contentPadding = PaddingValues(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (!com.eoinknd16.nexus.ui.fx.TvMode.enabled) item(span = { GridItemSpan(maxLineSpan) }) {
+                        val tvs by com.eoinknd16.nexus.support.PairedTvs.list.collectAsState()
+                        var same by remember { mutableStateOf(TvThemeSync.on(context)) }
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nx.Text.copy(alpha = 0.06f))
+                                .nexusPress({ same = !same; TvThemeSync.set(context, same) }).padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Same theme on my TVs", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
+                                Text(
+                                    if (tvs.isEmpty()) "Pair a TV in Remote first" else "Movies & TV themes you pick here go to ${tvs.joinToString { it.name }} too",
+                                    style = MaterialTheme.typography.labelSmall, color = Nx.Muted,
+                                )
+                            }
+                            androidx.compose.material3.Switch(same, { same = it; TvThemeSync.set(context, it) })
+                        }
+                    }
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         HoloPanel(Modifier.fillMaxWidth(), accent = Nx.Magenta) {
                             Text("Share your look", style = MaterialTheme.typography.titleMedium, color = Nx.Text)
@@ -356,12 +376,12 @@ fun CommunityThemesScreen() {
                     options.forEach { w ->
                         Text(w.label, color = Nx.Text, style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Nx.Text.copy(alpha = 0.06f))
-                                .nexusPress({ picking = null; val tt = CommunityThemes.tuned(t, picks); c.editLook("Theme") { CommunityThemes.install(it, tt, w) } }).padding(14.dp))
+                                .nexusPress({ picking = null; val tt = CommunityThemes.tuned(t, picks); c.editLook("Theme") { CommunityThemes.install(it, tt, w) }; if (w != CommunityThemes.Where.Home) TvThemeSync.push(context, t.folder) }).padding(14.dp))
                         Spacer(Modifier.height(8.dp))
                     }
                     val ms = LookState.base.mediaSkin
                     if (ms != null) Text("Movies & TV now: ${ms.name}. Tap here to make it match everywhere.", color = Nx.Muted, style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.nexusPress({ picking = null; c.editLook("Theme") { it.copy(mediaSkin = null) } }).padding(vertical = 6.dp))
+                        modifier = Modifier.nexusPress({ picking = null; c.editLook("Theme") { it.copy(mediaSkin = null) }; TvThemeSync.push(context, "Nexus") }).padding(vertical = 6.dp))
                 }
             },
             confirmButton = { TextButton({ picking = null }) { Text("Cancel") } },
@@ -414,6 +434,24 @@ private fun ThemeCard(t: CommunityTheme, active: Boolean, onApply: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("accent", "accent2", "panel", "text").forEach { k -> Box(Modifier.size(16.dp).clip(CircleShape).background(color(t.colors[k])).border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)) }
             }
+        }
+    }
+}
+
+
+/** "Same theme on my TVs": a Movies & TV theme picked on the phone is sent to the TVs paired with it. */
+object TvThemeSync {
+    private fun prefs(c: android.content.Context) = c.getSharedPreferences("theme_choices", android.content.Context.MODE_PRIVATE)
+    fun on(c: android.content.Context) = prefs(c).getBoolean("same_on_tvs", false)
+    fun set(c: android.content.Context, v: Boolean) = prefs(c).edit().putBoolean("same_on_tvs", v).apply()
+
+    @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
+    fun push(c: android.content.Context, folder: String) {
+        if (!on(c)) return
+        val tvs = com.eoinknd16.nexus.support.PairedTvs.list.value
+        if (tvs.isEmpty()) return
+        kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            tvs.forEach { tv -> runCatching { com.eoinknd16.nexus.support.PairedTvs.send(tv, "setTheme", mapOf("folder" to folder)) } }
         }
     }
 }
