@@ -174,7 +174,10 @@ fun PlayerScreen() {
             updatedAt = System.currentTimeMillis(),
         )
         // Pushed to Stremio when it ends or isn't playing (paused/leaving), else every 30s.
-        container.scope.launch { container.media.saveProgress(entry, force = ended || !player.isPlaying) }
+        // Read the player here, on the main thread: ExoPlayer throws if it's touched from the
+        // background coroutine below (that crashed when leaving the player).
+        val force = ended || !player.isPlaying
+        container.scope.launch { container.media.saveProgress(entry, force = force) }
     }
 
     // (Re)load whenever the selected stream changes. Position comes from the request.
