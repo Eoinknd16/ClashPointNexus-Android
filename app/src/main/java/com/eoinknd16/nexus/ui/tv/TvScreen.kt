@@ -217,49 +217,45 @@ fun TvScreen() {
     NexusBackdrop(intensity = 0.55f) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             val ctxBack = androidx.compose.ui.platform.LocalContext.current
-            // Clean header: title, search, and everything else tucked into the menu.
+            // Header in the rebuilt style: a big title, search, and a sheet for everything else.
+            var menu by remember { mutableStateOf(false) }
             Row(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 2.dp),
+                Modifier.fillMaxWidth().statusBarsPadding().padding(start = 18.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                androidx.compose.material3.IconButton({ com.eoinknd16.nexus.ui.goBack(nav, ctxBack) }) { androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Nx.Cyan) }
-                Text(if (editing) "Edit rows" else "Movies & TV", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Nx.Text, modifier = Modifier.weight(1f))
+                com.eoinknd16.nexus.ui.KitTitle(if (editing) "Edit rows" else "Watch", null, Modifier.weight(1f))
                 if (editing) {
-                    androidx.compose.material3.TextButton({ editing = false }) { Text("Done", color = Nx.Lime, fontWeight = FontWeight.Bold) }
+                    com.eoinknd16.nexus.ui.KitButton("Done", accent = true) { editing = false }
                 } else {
-                    androidx.compose.material3.IconButton({ nav.navigate(Routes.SEARCH) }) { androidx.compose.material3.Icon(Icons.Filled.Search, "Search", tint = Nx.Cyan) }
-                    var menu by remember { mutableStateOf(false) }
-                    Box {
-                        androidx.compose.material3.IconButton({ menu = true }) { androidx.compose.material3.Icon(Icons.Filled.Menu, "Menu", tint = Nx.Cyan) }
-                        androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = Nx.Deep) {
-                            @Composable fun item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, go: () -> Unit) =
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(label, color = Nx.Text) },
-                                    leadingIcon = { androidx.compose.material3.Icon(icon, null, tint = Nx.Cyan) },
-                                    onClick = { menu = false; go() },
-                                )
-                            if (!com.eoinknd16.nexus.ui.fx.TvMode.enabled) item("Remote", Icons.Filled.SettingsRemote) { nav.navigate(Routes.TV_REMOTE) }
-                            item("Edit rows", Icons.Filled.Edit) { editing = true }
-                            item("Themes", Icons.Filled.Palette) { nav.navigate(Routes.THEMES) }
-                            item("Live TV (IPTV)", Icons.Filled.LiveTv) { nav.navigate(Routes.IPTV) }
-                            item("Addons (${addons.count { "stream" in it.resources }} for streams)", Icons.Filled.Extension) { nav.navigate(Routes.ADDONS) }
-                            item("Settings", Icons.Filled.Settings) { nav.navigate(Routes.SETTINGS) }
-                        }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.eoinknd16.nexus.ui.KitIconButton(Icons.Filled.Search, "Search") { nav.navigate(Routes.SEARCH) }
+                        com.eoinknd16.nexus.ui.KitIconButton(Icons.Filled.Menu, "More") { menu = true }
                     }
+                }
+            }
+            if (menu) com.eoinknd16.nexus.ui.KitSheet({ menu = false }, "Watch") {
+                com.eoinknd16.nexus.ui.KitGroup {
+                    if (!com.eoinknd16.nexus.ui.fx.TvMode.enabled) com.eoinknd16.nexus.ui.KitRow("Remote", null, Icons.Filled.SettingsRemote) { menu = false; nav.navigate(Routes.TV_REMOTE) }
+                    com.eoinknd16.nexus.ui.KitRow("Edit rows", "Reorder or hide rows and tabs", Icons.Filled.Edit) { menu = false; editing = true }
+                    com.eoinknd16.nexus.ui.KitRow("Themes", null, Icons.Filled.Palette) { menu = false; nav.navigate(Routes.THEMES) }
+                    com.eoinknd16.nexus.ui.KitRow("Live TV playlists", null, Icons.Filled.LiveTv) { menu = false; nav.navigate(Routes.IPTV) }
+                    com.eoinknd16.nexus.ui.KitRow("Addons", "${addons.count { "stream" in it.resources }} for streams", Icons.Filled.Extension, divider = false) { menu = false; nav.navigate(Routes.ADDONS) }
                 }
             }
             // New version on GitHub: same banner as the phone home screen, remote-friendly.
             Box(Modifier.padding(horizontal = 16.dp)) { com.eoinknd16.nexus.ui.update.UpdateBanner() }
             Row(
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 visibleTypes.forEach { t ->
                     val hidden = t.name in tv.hiddenTypes
-                    TabPill(t.label, t.name == tab, Modifier.alpha(if (hidden) 0.4f else 1f), onLongClick = if (editing) ({ vm.toggleType(t.name) }) else null) { vm.select(t.name) }
+                    Box(Modifier.alpha(if (hidden) 0.4f else 1f).then(if (editing) Modifier.nexusPress({ vm.select(t.name) }, { vm.toggleType(t.name) }) else Modifier)) {
+                        com.eoinknd16.nexus.ui.KitChip(t.label, t.name == tab) { vm.select(t.name) }
+                    }
                 }
-                TabPill("Library", tab == LIBRARY_TAB) { vm.select(LIBRARY_TAB) }
-                if (liveOn) TabPill("Live TV", tab == LIVE_TAB) { vm.select(LIVE_TAB) }
+                com.eoinknd16.nexus.ui.KitChip("Library", tab == LIBRARY_TAB) { vm.select(LIBRARY_TAB) }
+                if (liveOn) com.eoinknd16.nexus.ui.KitChip("Live TV", tab == LIVE_TAB) { vm.select(LIVE_TAB) }
             }
             if (editing) {
                 Text(

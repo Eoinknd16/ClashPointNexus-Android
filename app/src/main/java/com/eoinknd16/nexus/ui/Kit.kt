@@ -177,3 +177,21 @@ fun KitTile(title: String, subtitle: String?, icon: ImageVector, modifier: Modif
         }
     }
 }
+
+/** The one kind of pop-up menu: a sheet from the bottom, with a title and rows. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun KitSheet(onDismiss: () -> Unit, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF121218),
+        scrimColor = Color.Black.copy(alpha = 0.6f),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 40.dp, height = 5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f))) },
+    ) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (title != null) Text(title, color = Nx.Text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            content()
+        }
+    }
+}
