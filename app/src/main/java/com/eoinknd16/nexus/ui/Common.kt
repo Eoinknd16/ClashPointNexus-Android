@@ -97,8 +97,10 @@ fun ScreenHeader(title: String, subtitle: String? = null, actions: @Composable (
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
         }
-        Spacer(Modifier.size(8.dp))
-        KitTitle(title, subtitle?.takeIf { it.isNotBlank() })
+        if (title.isNotBlank()) {
+            Spacer(Modifier.size(8.dp))
+            KitTitle(title, subtitle?.takeIf { it.isNotBlank() })
+        }
     }
 }
 

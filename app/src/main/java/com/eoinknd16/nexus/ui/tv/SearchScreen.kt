@@ -91,17 +91,17 @@ fun SearchScreen() {
 
     NexusBackdrop(intensity = 0.5f) {
         Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
-            ScreenHeader("Search", "Movies & series")
-            val shape = nexusShape(0.71f)
+            ScreenHeader("Search", "Films and series")
+            val shape = androidx.compose.foundation.shape.CircleShape
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(shape)
-                    .background(Nx.Panel).border(1.dp, Nx.CyanDim, shape).padding(horizontal = 14.dp, vertical = 12.dp),
+                    .background(com.eoinknd16.nexus.ui.Kit.Surface).border(1.dp, com.eoinknd16.nexus.ui.Kit.Line, shape).padding(horizontal = 18.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.Search, null, tint = Nx.Cyan, modifier = Modifier.size(20.dp))
+                Icon(Icons.Filled.Search, null, tint = Nx.Muted, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.size(10.dp))
                 Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) Text("TITLE…", style = MaterialTheme.typography.labelMedium, color = Nx.Muted)
+                    if (query.isEmpty()) Text("Search films and series", fontSize = 16.sp, color = Nx.Muted)
                     BasicTextField(
                         value = query,
                         onValueChange = { vm.query.value = it },
@@ -114,7 +114,7 @@ fun SearchScreen() {
                 }
             }
             when {
-                state.loading -> LoadingBlock("Querying Cinemeta…")
+                state.loading -> LoadingBlock("Searching…")
                 state.results?.isEmpty() == true -> EmptyBlock("No matches", "Try another title.")
                 state.results != null -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(108.dp),
