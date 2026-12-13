@@ -171,7 +171,9 @@ fun FamilyTvsScreen() {
                             Text(d.s("name") ?: id, color = Nx.Text, fontWeight = FontWeight.SemiBold)
                             Text("${d.s("platform")} · v${d.s("version") ?: "?"} · ${ago(d.l("lastSeen"))}", color = Nx.Muted, style = MaterialTheme.typography.labelSmall)
                         }
+                        val askedHelp = d.l("helpAt") > 0L && !d.b("helpDone") && System.currentTimeMillis() - d.l("helpAt") < 24 * 3_600_000
                         when {
+                            askedHelp -> Text("ASKED FOR HELP", color = Nx.Amber, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             !d.b("approved") -> Text("NEW", color = Nx.Amber, style = MaterialTheme.typography.labelSmall)
                             recentError -> Text("PROBLEM", color = Nx.Danger, style = MaterialTheme.typography.labelSmall)
                         }

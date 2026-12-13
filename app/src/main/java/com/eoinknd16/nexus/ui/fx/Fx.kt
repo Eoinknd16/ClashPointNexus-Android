@@ -669,7 +669,7 @@ fun Modifier.nexusPress(
             com.eoinknd16.nexus.look.SkinPress.None -> {}
         }
     }
-    // Fire TV / remotes: focusable, a glowing ring + lift when focused,
+    // Fire TV / remotes: focusable, an outline + lift when focused,
     // OK/Enter to click and Menu for the long-press action.
     val tvFocus = if (TvMode.enabled) {
         var focused by remember { mutableStateOf(false) }
@@ -680,8 +680,9 @@ fun Modifier.nexusPress(
                 drawContent()
                 if (focused) {
                     val r = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx())
-                    drawRoundRect(Nx.Cyan.copy(alpha = 0.22f), cornerRadius = r)
-                    drawRoundRect(Nx.Cyan, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+                    // The Nexus look: a solid outline in the text colour (white on dark themes, black on The Weekly).
+                    drawRoundRect(Nx.Text.copy(alpha = 0.10f), cornerRadius = r)
+                    drawRoundRect(Nx.Text, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
                 }
             }
             .onFocusChanged { focused = it.isFocused }
