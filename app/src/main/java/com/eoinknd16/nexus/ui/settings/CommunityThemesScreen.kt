@@ -189,7 +189,7 @@ object CommunityThemes {
             tv = if (s == null || f == null) (f ?: s) else com.eoinknd16.nexus.look.TvSkin(
                 f.layout ?: s.layout, f.cards ?: s.cards, f.rowTitle ?: s.rowTitle, f.posterWidthDp ?: s.posterWidthDp,
                 f.posterRadius ?: s.posterRadius, f.showTitles ?: s.showTitles, f.showRatings ?: s.showRatings, f.showYear ?: s.showYear,
-                f.cinemaCentered ?: s.cinemaCentered, f.cinemaRowList ?: s.cinemaRowList,
+                f.cinemaCentered ?: s.cinemaCentered, f.cinemaRowList ?: s.cinemaRowList, f.cinemaArt ?: s.cinemaArt,
             ),
         )
     }

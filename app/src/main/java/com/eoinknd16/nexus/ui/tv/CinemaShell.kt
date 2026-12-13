@@ -105,14 +105,19 @@ fun CinemaShell(rows: List<CinemaRow>, onOpen: (CatalogItem) -> Unit, onPlay: (C
             detectVerticalDragGestures(onDragEnd = { if (acc < -80) step(1) else if (acc > 80) step(-1); acc = 0f }) { _, d -> acc += d }
         },
     ) {
-        Crossfade(shown, modifier = Modifier.fillMaxSize(), animationSpec = tween(700), label = "art") { s ->
-            if (s != null) AsyncImage(
-                if (TvMode.enabled) artOf(s) else s.background ?: artOf(s), s.name,
-                contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-            )
+        if (!tv.cinemaArt) {
+            // Lite themes: no artwork, just the theme's background colour, so it's quicker.
+            Box(Modifier.fillMaxSize().background(Nx.Void))
+        } else {
+            Crossfade(shown, modifier = Modifier.fillMaxSize(), animationSpec = tween(700), label = "art") { s ->
+                if (s != null) AsyncImage(
+                    if (TvMode.enabled) artOf(s) else s.background ?: artOf(s), s.name,
+                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66000000), 0.3f to Color.Transparent, 0.55f to Color(0x88000000), 0.85f to Nx.Void, 1f to Nx.Void)))
+            if (!centered) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xB3000000), 0.6f to Color.Transparent)))
         }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66000000), 0.3f to Color.Transparent, 0.55f to Color(0x88000000), 0.85f to Nx.Void, 1f to Nx.Void)))
-        if (!centered) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xB3000000), 0.6f to Color.Transparent)))
 
         // Rows at the side (channel-style), when the theme asks for it.
         // Row names: the current one always in the same spot in white, the rows either side in grey,

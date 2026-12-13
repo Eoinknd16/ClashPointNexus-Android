@@ -34,6 +34,7 @@ data class TvSkin(
     val showYear: Boolean? = null,
     val cinemaCentered: Boolean? = null,
     val cinemaRowList: Boolean? = null,
+    val cinemaArt: Boolean? = null,
 )
 
 /**
@@ -57,6 +58,7 @@ fun TvStyle.with(s: TvSkin?): TvStyle = if (s == null) this else copy(
     posterWidthDp = s.posterWidthDp ?: posterWidthDp, posterRadius = s.posterRadius ?: posterRadius,
     showTitles = s.showTitles ?: showTitles, showRatings = s.showRatings ?: showRatings, showYear = s.showYear ?: showYear,
     cinemaCentered = s.cinemaCentered ?: cinemaCentered, cinemaRowList = s.cinemaRowList ?: cinemaRowList,
+    cinemaArt = s.cinemaArt ?: cinemaArt,
 )
 
 /** [this] with [s] laid over it. */
@@ -68,5 +70,5 @@ fun Look.with(s: Skin?): Look = if (s == null) this else copy(
 /** The current look as a full theme (for sharing). */
 fun Look.toSkin(name: String) = Skin(
     name = name, palette = palette, fonts = fonts, shape = shape, backdrop = backdrop, motion = motion,
-    tv = TvSkin(tv.layout, tv.cards, tv.rowTitle, tv.posterWidthDp, tv.posterRadius, tv.showTitles, tv.showRatings, tv.showYear, tv.cinemaCentered, tv.cinemaRowList),
+    tv = TvSkin(tv.layout, tv.cards, tv.rowTitle, tv.posterWidthDp, tv.posterRadius, tv.showTitles, tv.showRatings, tv.showYear, tv.cinemaCentered, tv.cinemaRowList, tv.cinemaArt),
 )
