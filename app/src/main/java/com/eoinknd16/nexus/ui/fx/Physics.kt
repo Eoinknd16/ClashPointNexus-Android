@@ -152,8 +152,11 @@ class DiscSim(val n: Int) {
     private var sleepAy = 0f
     private var sleepNormal = 0f
 
-    fun layout(width: Float, height: Float, r: Float) {
+    fun layout(width: Float, height: Float, r0: Float) {
+        if (width <= 0f || height <= 0f) return
         val first = w == 0f
+        // A tiny box (a tile being resized, edit mode) can't fit the usual size: shrink to fit.
+        val r = r0.coerceAtMost(minOf(width, height) / 2f).coerceAtLeast(0.5f)
         w = width; h = height; radius = r
         if (first) {
             val cols = maxOf(1, (w / (r * 2)).toInt())
@@ -163,7 +166,7 @@ class DiscSim(val n: Int) {
                 angle[i] = ((i * 37) % 30 - 15).toFloat()
             }
         }
-        for (i in 0 until n) { x[i] = x[i].coerceIn(r, w - r); y[i] = y[i].coerceIn(r, h - r) }
+        for (i in 0 until n) { x[i] = x[i].coerceIn(r, maxOf(r, w - r)); y[i] = y[i].coerceIn(r, maxOf(r, h - r)) }
         asleep = false
     }
 
@@ -296,7 +299,7 @@ class DiscSim(val n: Int) {
         val rcx = -nx * r; val rcy = -ny * r
         val om = spin[i] / 57.3f
         val vt = (vx[i] - om * rcy) * tx + (vy[i] + om * rcx) * ty
-        val jt = (-vt / 3f).coerceIn(-0.35f * jn, 0.35f * jn)
+        val jt = (-vt / 3f).coerceIn(-0.35f * kotlin.math.abs(jn), 0.35f * kotlin.math.abs(jn))
         vx[i] += jt * tx; vy[i] += jt * ty
         spin[i] += (rcx * (jt * ty) - rcy * (jt * tx)) / (0.5f * r * r) * 57.3f
     }
@@ -322,7 +325,7 @@ class DiscSim(val n: Int) {
         val wi = spin[i] / 57.3f; val wj = spin[j] / 57.3f
         val vti = (vx[i] - wi * (ny * r)) * tx + (vy[i] + wi * (nx * r)) * ty
         val vtj = (vx[j] - wj * (-ny * r)) * tx + (vy[j] + wj * (-nx * r)) * ty
-        val jt = ((vtj - vti) / 6f).coerceIn(-0.35f * jn, 0.35f * jn)
+        val jt = ((vtj - vti) / 6f).coerceIn(-0.35f * kotlin.math.abs(jn), 0.35f * kotlin.math.abs(jn))
         vx[i] += jt * tx; vy[i] += jt * ty
         vx[j] -= jt * tx; vy[j] -= jt * ty
         val inertia = 0.5f * r * r
