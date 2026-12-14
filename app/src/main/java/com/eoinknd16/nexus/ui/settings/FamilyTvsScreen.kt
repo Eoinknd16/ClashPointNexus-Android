@@ -242,7 +242,7 @@ fun FamilyTvsScreen() {
                     val pl = st.o("playing")
                     Info("Playing", pl?.let { "${it.s("title")} · ${clock((it["pos"] as? JsonPrimitive)?.doubleOrNull ?: 0.0)} / ${clock((it["dur"] as? JsonPrimitive)?.doubleOrNull ?: 0.0)}" + (it.s("error")?.let { e -> " · $e" } ?: "") } ?: "nothing")
                     val acct = st.o("stremio")
-                    Info("Stremio", if (acct?.b("linked") == true) "Logged in as ${acct.s("email")}" else "Not logged in", bad = acct?.b("linked") != true)
+                    Info("Addon account", if (acct?.b("linked") == true) "Logged in as ${acct.s("email")}" else "Not logged in", bad = acct?.b("linked") != true)
                     Info("Network", st.s("network") ?: "—")
                     if (!d.b("approved")) {
                         Spacer(Modifier.height(10.dp))
@@ -264,7 +264,7 @@ fun FamilyTvsScreen() {
                 var confirmReset by remember { mutableStateOf(false) }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     NexusButton("Get status", filled = true) { send(id, "Status request", "status") }
-                    NexusButton("Re-sync Stremio") { send(id, "Re-sync", "resync") }
+                    NexusButton("Re-sync account") { send(id, "Re-sync", "resync") }
                     NexusButton("Clear cache") { send(id, "Clear cache", "clearCache") }
                     NexusButton("Restart app") { send(id, "Restart", "restart") }
                     NexusButton("Check for update") { send(id, "Update check", "checkUpdate") }
@@ -274,7 +274,7 @@ fun FamilyTvsScreen() {
                 if (confirmReset) AlertDialog(
                     onDismissRequest = { confirmReset = false },
                     title = { Text("Reset the app on this TV?") },
-                    text = { Text("Keeps its Stremio login and its link to you, but clears settings, cache and watch progress kept on the TV.") },
+                    text = { Text("Keeps its addon account login and its link to you, but clears settings, cache and watch progress kept on the TV.") },
                     confirmButton = { TextButton({ confirmReset = false; send(id, "Reset", "resetApp") }) { Text("Reset") } },
                     dismissButton = { TextButton({ confirmReset = false }) { Text("Cancel") } },
                 )
@@ -321,7 +321,7 @@ fun FamilyTvsScreen() {
                         AlertDialog(
                             onDismissRequest = { removing = null },
                             title = { Text("Remove ${a.s("name")}?") },
-                            text = { Text(if (st.o("stremio")?.b("linked") == true) "Removes it from their TV and their Stremio account." else "Removes it from their TV.") },
+                            text = { Text(if (st.o("stremio")?.b("linked") == true) "Removes it from their TV and their addon account." else "Removes it from their TV.") },
                             confirmButton = { TextButton({ removing = null; send(id, "Remove addon", "removeAddon", mapOf("url" to (a.s("url") ?: ""))) }) { Text("Remove") } },
                             dismissButton = { TextButton({ removing = null }) { Text("Cancel") } },
                         )

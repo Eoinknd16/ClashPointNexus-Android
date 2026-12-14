@@ -98,7 +98,7 @@ fun YouScreen() {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Who you are: the Stremio account behind progress, library and addons.
-                KitCard(padding = 16, onClick = { nav.navigate(Routes.setSection("Stremio account")) }) {
+                KitCard(padding = 16, onClick = { nav.navigate(Routes.setSection("Addon account")) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val letter = account.email.firstOrNull()?.uppercaseChar()?.toString()
                         if (letter == null) com.eoinknd16.nexus.ui.NexusRing(54.dp)
@@ -107,9 +107,9 @@ fun YouScreen() {
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(if (linked) account.email.substringBefore('@').ifBlank { "Signed in" } else "Sign in to Stremio", color = Nx.Text, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(if (linked) account.email.substringBefore('@').ifBlank { "Signed in" } else "Sign in to your addon account", color = Nx.Text, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                             Text(
-                                if (linked) "Stremio signed in · $deviceCount device${if (deviceCount == 1) "" else "s"}" else "Brings your library, progress and addons",
+                                if (linked) "Addon account signed in · $deviceCount device${if (deviceCount == 1) "" else "s"}" else "Brings your library, progress and addons",
                                 color = Nx.Muted, fontSize = 12.sp,
                             )
                         }

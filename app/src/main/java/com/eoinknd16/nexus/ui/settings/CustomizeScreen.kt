@@ -366,7 +366,7 @@ fun CustomizeScreen(initialSection: String? = null, initialQuery: String = "") {
                     ToggleRow("Year", t.showYear) { v -> edit { it.copy(tv = t.copy(showYear = v)) } }
                     ToggleRow("Ratings badge", t.showRatings) { v -> edit { it.copy(tv = t.copy(showRatings = v)) } }
                     ToggleRow("Continue watching row", t.showContinue) { v -> edit { it.copy(tv = t.copy(showContinue = v)) } }
-                    ToggleRow("Play automatically", t.autoPlayTopSource, "Starts the source you used last time for that show, or the first one in your Stremio order. Off = pick from the list") { v -> edit { it.copy(tv = t.copy(autoPlayTopSource = v)) } }
+                    ToggleRow("Play automatically", t.autoPlayTopSource, "Starts the source you used last time for that show, or the first one in your addon order. Off = pick from the list") { v -> edit { it.copy(tv = t.copy(autoPlayTopSource = v)) } }
                     Hint("Reorder or hide individual rows with ✎ on the TV screen.")
                     if (LocalRowQuery.current.isBlank() && (t.rowOrder.isNotEmpty() || t.hiddenRows.isNotEmpty() || t.hiddenTypes.isNotEmpty())) {
                         Spacer(Modifier.height(8.dp))
@@ -397,7 +397,7 @@ fun CustomizeScreen(initialSection: String? = null, initialQuery: String = "") {
                     Spacer(Modifier.height(8.dp))
                     NexusButton("Manage addons", accent = Nx.Lime, filled = true) { nav.navigate(Routes.ADDONS) }
                 }
-                Section("Stremio account", "Sync library, progress and addons", icon = androidx.compose.material.icons.Icons.Filled.Sync, searchable = false, keywords = "stremio login library sync continue watching") { StremioSection() }
+                Section("Addon account", "Sync library, progress and addons", icon = androidx.compose.material.icons.Icons.Filled.Sync, searchable = false, keywords = "stremio login library sync continue watching") { StremioSection() }
 
                 // ---- Devices ----
                 Section("Living-room PC", "Pair, wake and control your PC", icon = androidx.compose.material.icons.Icons.Filled.Computer, heading = "Devices", searchable = false, keywords = "pc link pair wake lan") { PcSection() }

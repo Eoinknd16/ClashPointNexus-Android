@@ -121,7 +121,7 @@ fun SettingsScreen() {
                 }
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     when (page) {
-                        "Stremio account" -> { StremioSection(); AddonsPanel(addons.size, addons.count { "stream" in it.resources }, addons.count { "catalog" in it.resources }) { nav.navigate(Routes.ADDONS) } }
+                        "Addon account" -> { StremioSection(); AddonsPanel(addons.size, addons.count { "stream" in it.resources }, addons.count { "catalog" in it.resources }) { nav.navigate(Routes.ADDONS) } }
                         "Living room PC" -> PcSection()
                         "Assistant" -> AiSection()
                         "Updates" -> com.eoinknd16.nexus.ui.update.UpdateSection()
@@ -136,7 +136,7 @@ fun SettingsScreen() {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Box { com.eoinknd16.nexus.ui.update.UpdateBanner() }
                 SetGroup("You") {
-                    SetRow("Stremio account", if (stremioUser != null) "Signed in" else "Not signed in", Icons.Filled.Person) { page = "Stremio account" }
+                    SetRow("Addon account", if (stremioUser != null) "Signed in" else "Not signed in", Icons.Filled.Person) { page = "Addon account" }
                     SetRow("Look & themes", com.eoinknd16.nexus.look.LookState.base.mediaSkin?.name ?: com.eoinknd16.nexus.look.LookState.base.presetName, Icons.Filled.Palette) { nav.navigate(Routes.THEMES) }
                     SetRow("Customise everything", "Colours, fonts, layout, player", Icons.Filled.Tune) { nav.navigate(Routes.CUSTOMIZE) }
                     if (!tv) SetRow("Assistant", null, Icons.Filled.AutoAwesome, last = true) { page = "Assistant" }
@@ -497,26 +497,26 @@ internal fun StremioSection() {
 
     fun run(block: suspend () -> StremioImportResult) {
         busy = true
-        result = "Importing your Stremio setup…"
+        result = "Importing your addon account…"
         scope.launch {
-            result = runCatching { block() }.fold({ summary(it) }, { "Stremio: ${it.message ?: it.describe()}" })
+            result = runCatching { block() }.fold({ summary(it) }, { "Addon account: ${it.message ?: it.describe()}" })
             busy = false
             password = ""
         }
     }
 
     Column {
-        HudLabel("Stremio")
+        HudLabel("Addon account")
         Spacer(Modifier.height(10.dp))
         HoloPanel(Modifier.fillMaxWidth(), accent = Nx.Magenta) {
             if (account.isLinked) {
-                Text(account.email.ifBlank { "Stremio account" }, style = MaterialTheme.typography.titleMedium, color = Nx.Text)
+                Text(account.email.ifBlank { "Addon account" }, style = MaterialTheme.typography.titleMedium, color = Nx.Text)
                 Text(
                     if (account.lastSyncAt > 0) "Last synced ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(account.lastSyncAt))}" else "Not synced yet",
                     style = MaterialTheme.typography.labelSmall, color = Nx.Muted,
                 )
                 Text(
-                    "Your addons (in your order), library and continue watching come from Stremio. The TV board mirrors Stremio's.",
+                    "Your addons (in your order), library and continue watching come from your addon account. The TV board mirrors its order.",
                     style = MaterialTheme.typography.bodyMedium, color = Nx.Muted,
                 )
                 Spacer(Modifier.height(12.dp))
@@ -529,8 +529,8 @@ internal fun StremioSection() {
                 }
             } else {
                 Text(
-                    "Sign in to bring your whole Stremio setup across: every addon in your order (so catalogs, streams and " +
-                        "subtitles match your Stremio app), your library and your continue watching. Only a login key is " +
+                    "Sign in to bring your whole addon account across: every addon in your order (so catalogs, streams and " +
+                        "subtitles match your other apps), your library and your continue watching. Only a login key is " +
                         "saved, never your password.",
                     style = MaterialTheme.typography.bodyMedium, color = Nx.Muted,
                 )
@@ -545,7 +545,7 @@ internal fun StremioSection() {
                     }
                 } else {
                     Text(
-                        "In Stremio Web (signed in), open the browser console and run: JSON.parse(localStorage.profile).auth.key",
+                        "On your addon account's website (signed in), open the browser console and run: JSON.parse(localStorage.profile).auth.key",
                         style = MaterialTheme.typography.labelSmall, color = Nx.Muted,
                     )
                     Spacer(Modifier.height(8.dp))

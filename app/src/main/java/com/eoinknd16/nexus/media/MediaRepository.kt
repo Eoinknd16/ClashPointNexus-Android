@@ -290,7 +290,7 @@ class MediaRepository(
      */
     suspend fun stremioSync(): StremioImportResult {
         val state = accountStore.get()
-        require(state.isLinked) { "Not linked to a Stremio account" }
+        require(state.isLinked) { "Not signed in to an addon account" }
         val (addons, skipped) = StremioAccount.addons(state.authKey)
         addonStore.update { mine ->
             addons + mine.filter { m -> !m.fromStremio && addons.none { it.url == m.url } }
@@ -350,7 +350,7 @@ class MediaRepository(
         lastPush[k] = now
         val videoIds = if (finished && entry.episodeId != null) runCatching { meta(entry.type, entry.id)?.episodes?.map { it.id } }.getOrNull() else null
         runCatching { StremioAccount.pushProgress(acct.authKey, entry, videoIds) }
-            .onFailure { com.eoinknd16.nexus.support.Support.report("stremio", "Couldn't save progress to Stremio: ${it.message}") }
+            .onFailure { com.eoinknd16.nexus.support.Support.report("stremio", "Couldn't save progress to the addon account: ${it.message}") }
     }
 
     /** Finished episodes / movie for one title, from the account (adds them to the local ticks). */
