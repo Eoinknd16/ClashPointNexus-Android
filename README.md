@@ -33,18 +33,18 @@ Locally, open the folder in Android Studio, or run:
 ./gradlew assembleDebug
 ```
 
-### Release signing (optional)
+### Signing
 
-Add these repo secrets to sign tagged releases with your own key. Without them, release APKs are signed with the debug key, which is fine for sideloading:
+No keys are kept in this repo; they're GitHub secrets.
 
-| Secret | Value |
+| Secret | What it is |
 | --- | --- |
-| `NEXUS_KEYSTORE_B64` | `base64 -w0 your.keystore` |
-| `NEXUS_KEYSTORE_PASSWORD` | keystore password |
-| `NEXUS_KEY_ALIAS` | key alias |
-| `NEXUS_KEY_PASSWORD` | key password |
+| `NEXUS_ANDROID_SIGNING` | The APK signing keys: base64 of a `.tgz` holding `old.p12`, `new.p12` and `signing.env` |
+| `NEXUS_RELEASE_KEY` | Ed25519 key that signs each release for the in-app updater |
 
-Keep the same key from the first build you install onward. Android won't update an app over a build signed with a different key.
+- **APK signing**: release APKs are built unsigned, then `.github/scripts/sign-apk.sh` signs them with the current key plus a proof (APK signature lineage) that the old key, which used to be in this repo, handed over to it. Phones and Fire TVs on Android 9+ update in place and keep their settings, and from then on refuse anything signed with the old key alone.
+- **Signed releases**: each release is published as a draft, then `nexus-release.sig.json` (the SHA-512 of every file, signed) is added before it's released. The in-app updater only offers releases whose signature checks out, and only installs an APK that matches it (`update/ReleaseSignature.kt`).
+- Keep a copy of both keys somewhere safe outside GitHub: secrets can't be read back, and without the APK key no future build can update existing installs.
 
 ## Layout
 

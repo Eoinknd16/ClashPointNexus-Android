@@ -28,7 +28,8 @@ sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
     data class UpToDate(val version: String) : UpdateState
-    data class Available(val version: String, val notes: String, val apkUrl: String, val sizeBytes: Long) : UpdateState
+    /** [sha512] is the APK's hash from the release's signed manifest; the download must match it. */
+    data class Available(val version: String, val notes: String, val apkUrl: String, val sizeBytes: Long, val sha512: String) : UpdateState
     data class Downloading(val version: String, val progress: Float) : UpdateState
     data class Installing(val version: String) : UpdateState
     /** Android needs "Install unknown apps" allowed for Nexus first. */
@@ -44,6 +45,9 @@ sealed interface UpdateState {
  *
  * Check -> download the APK -> hand it to Android's PackageInstaller, which
  * shows its own "Update Nexus?" confirmation.
+ *
+ * Only releases signed by us are offered ([ReleaseSignature]): the release's signed manifest must
+ * check out, and the downloaded APK must match the hash in it, or nothing is installed.
  */
 class Updater(private val context: Context) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
@@ -76,6 +80,9 @@ class Updater(private val context: Context) {
         }
 
     private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
+    private fun signatureOf(root: JsonObject): JsonObject? =
+        (root["assets"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.firstOrNull { it.str("name") == ReleaseSignature.ASSET }
+    private val product = if (BuildConfig.FLAVOR == "tv") "android-tv" else "android-phone"
     // "v0.2.130" (phone repo) or "firetv-v0.2.130" (NexusTV repo).
     private fun versionOf(root: JsonObject) = root.str("tag_name")?.substringAfterLast("v")
 
@@ -87,7 +94,7 @@ class Updater(private val context: Context) {
                 // Newest build of all, beta or stable.
                 val raw = Http.getText("https://api.github.com/repos/$REPO/releases?per_page=20", headers, timeoutMs = 12_000)
                 val all = (Http.json.parseToJsonElement(raw) as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
-                    .filter { (it["draft"] as? JsonPrimitive)?.contentOrNull != "true" && versionOf(it) != null && assetOf(it) != null }
+                    .filter { (it["draft"] as? JsonPrimitive)?.contentOrNull != "true" && versionOf(it) != null && assetOf(it) != null && signatureOf(it) != null }
                 all.reduceOrNull { a, b -> if (isNewer(versionOf(b)!!, versionOf(a)!!)) b else a } ?: error("No release found")
             } else {
                 Http.json.parseToJsonElement(Http.getText("https://api.github.com/repos/$REPO/releases/latest", headers, timeoutMs = 12_000)).jsonObject
@@ -96,11 +103,16 @@ class Updater(private val context: Context) {
             val version = versionOf(release)!!
             val asset = assetOf(release) ?: error("Release $tag has no APK")
             val url = asset.str("browser_download_url") ?: error("No download link")
+            // Is it genuinely ours? The signed manifest has to check out and list this APK.
+            val sigUrl = signatureOf(release)?.str("browser_download_url") ?: error("Release $tag isn't signed yet, try again later")
+            val manifest = ReleaseSignature.open(Http.getText(sigUrl, mapOf("User-Agent" to "Nexus-Android"), timeoutMs = 20_000))
+            if (manifest.product != product || manifest.version != version) throw ReleaseSignature.Invalid("Release $tag isn't signed for this app")
+            val sha512 = manifest.files[asset.str("name")] ?: throw ReleaseSignature.Invalid("Release $tag isn't signed for this app")
             val size = asset.str("size")?.toLongOrNull() ?: 0L
             val beta = (release["prerelease"] as? JsonPrimitive)?.contentOrNull == "true"
             val notes = (if (beta) "Beta build: not yet promoted to stable.\n\n" else "") + release.str("body").orEmpty()
             prefs.edit().putLong("lastCheck", System.currentTimeMillis()).apply()
-            if (isNewer(version, currentVersion)) UpdateState.Available(version + if (beta) " (beta)" else "", notes, url, size) else UpdateState.UpToDate(currentVersion)
+            if (isNewer(version, currentVersion)) UpdateState.Available(version + if (beta) " (beta)" else "", notes, url, size, sha512) else UpdateState.UpToDate(currentVersion)
         }.getOrElse { e ->
             UpdateState.Failed(if (e is HttpException && e.code == 403) "GitHub rate limit, try again later" else e.message ?: "Update check failed")
         }
@@ -121,6 +133,10 @@ class Updater(private val context: Context) {
         runCatching {
             _state.value = UpdateState.Downloading(update.version, 0f)
             download(update, apk)
+            if (withContext(Dispatchers.IO) { ReleaseSignature.sha512(apk) } != update.sha512) {
+                apk.delete()
+                throw ReleaseSignature.Invalid("the download didn't match its signature, so it wasn't installed")
+            }
             _state.value = UpdateState.Installing(update.version)
             install(apk)
         }.onFailure { _state.value = UpdateState.Failed("Update failed: ${it.message ?: it.javaClass.simpleName}") }

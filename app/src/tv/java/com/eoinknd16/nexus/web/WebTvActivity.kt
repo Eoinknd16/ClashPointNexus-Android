@@ -17,6 +17,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import com.eoinknd16.nexus.update.ReleaseSignature
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -25,8 +26,8 @@ import kotlin.concurrent.thread
 
 /**
  * Nexus on Fire TV is the same app as on the Samsung TV: the Nexus TV web app (github.com/Eoinknd16/NexusTV),
- * shown full screen. A copy ships inside the APK; newer versions are downloaded from GitHub and used from
- * the next start, and a version that fails to start is skipped. Video goes to [NativePlayerActivity]
+ * shown full screen. A copy ships inside the APK; newer versions are downloaded from GitHub, checked to be
+ * signed by us, and used from the next start, and a version that fails to start is skipped. Video goes to [NativePlayerActivity]
  * (ExoPlayer), which plays far more formats than the web view.
  */
 class WebTvActivity : ComponentActivity() {
@@ -80,7 +81,7 @@ class WebTvActivity : ComponentActivity() {
         main.postDelayed({ checkUpdate(false) }, 20_000)
     }
 
-    private fun raw(): String = if (prefs.getString("channel", "stable") == "beta") RAW_BETA else RAW_STABLE
+    private fun channel(): String = if (prefs.getString("channel", "stable") == "beta") "beta" else "stable"
 
     private fun bundledVersion(): String = runCatching {
         JSONObject(assets.open("web/version.json").bufferedReader().readText()).getString("version")
@@ -105,15 +106,29 @@ class WebTvActivity : ComponentActivity() {
         }, 12_000)
     }
 
+    /**
+     * Newer TV app code is only used once it's checked to be ours: the channel's signed manifest
+     * (NexusTV's signatures branch) has to check out, and each file, downloaded from the exact
+     * commit it names, has to match its hash.
+     */
     private fun checkUpdate(applyNow: Boolean) {
         thread {
             val result = runCatching {
-                val v = JSONObject(get("version.json")).getString("version")
+                val ch = channel()
+                val m = ReleaseSignature.open(String(get("${SIGNATURES}$ch.json?t=${System.currentTimeMillis()}"), Charsets.UTF_8))
+                if (m.product != "tv-web" || m.channel != ch || m.commit?.matches(Regex("[0-9a-f]{40}")) != true) {
+                    throw ReleaseSignature.Invalid("Update isn't signed for this app")
+                }
+                val v = m.version
                 if (cmp(v, running) <= 0) return@runCatching "Already up to date ($running)"
-                val files = listOf("index.html", "app.js", "style.css").associateWith { get(it) }
-                if (!files.getValue("app.js").contains("NexusTV")) error("Download looked wrong")
+                val files = WEB_FILES.associateWith { n ->
+                    val want = m.files[n] ?: throw ReleaseSignature.Invalid("Update is missing $n")
+                    get("$RAW${m.commit}/app/$n").also {
+                        if (ReleaseSignature.sha512(it) != want) throw ReleaseSignature.Invalid("Download didn't match its signature")
+                    }
+                }
                 val tmp = File(filesDir, "web-new").apply { deleteRecursively(); mkdirs() }
-                files.forEach { (n, t) -> File(tmp, n).writeText(t) }
+                files.forEach { (n, b) -> File(tmp, n).writeBytes(b) }
                 File(tmp, "version.json").writeText("{ \"version\": \"$v\" }")
                 dir.deleteRecursively(); tmp.renameTo(dir)
                 prefs.edit().remove("bad").apply()
@@ -128,12 +143,12 @@ class WebTvActivity : ComponentActivity() {
         }
     }
 
-    private fun get(name: String): String {
-        val c = URL("${raw()}$name?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
+    private fun get(url: String): ByteArray {
+        val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 15_000; c.readTimeout = 30_000; c.useCaches = false
         try {
             if (c.responseCode != 200) error("HTTP ${c.responseCode}")
-            return c.inputStream.bufferedReader().readText()
+            return c.inputStream.use { it.readBytes() }
         } finally { c.disconnect() }
     }
 
@@ -202,9 +217,11 @@ class WebTvActivity : ComponentActivity() {
     }
 
     companion object {
-        /** Stable TV app code lives on NexusTV's stable branch, beta on main. */
-        const val RAW_STABLE = "https://raw.githubusercontent.com/Eoinknd16/NexusTV/stable/app/"
-        const val RAW_BETA = "https://raw.githubusercontent.com/Eoinknd16/NexusTV/main/app/"
+        /** Signed manifests of the TV app, one per channel ("stable.json", "beta.json"). */
+        const val SIGNATURES = "https://raw.githubusercontent.com/Eoinknd16/NexusTV/signatures/"
+        /** The files themselves, fetched from the commit a manifest names. */
+        const val RAW = "https://raw.githubusercontent.com/Eoinknd16/NexusTV/"
+        val WEB_FILES = listOf("index.html", "nxverify.js", "app.js", "style.css")
 
         fun cmp(a: String, b: String): Int {
             val x = a.split('.'); val y = b.split('.')

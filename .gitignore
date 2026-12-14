@@ -10,6 +10,7 @@
 .cxx/
 *.keystore
 !debug.keystore
-# The release key IS committed on purpose (public repo, sideloaded app):
-# a fixed key is what lets each new build install over the old one.
-!signing/nexus-release.keystore
+# Signing keys live in GitHub secrets only, never in this repo.
+*.jks
+*.p12
+signing/

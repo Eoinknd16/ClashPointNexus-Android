@@ -1,5 +1,3 @@
-import java.util.Properties
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -19,20 +17,18 @@ android {
         versionName = System.getenv("NEXUS_VERSION_NAME") ?: "0.1.0"
     }
 
-    // One fixed key for every build (signing/ at the repo root). Android only
-    // installs an update over an app signed with the same key, so this is what
-    // makes in-app updates work and keeps your settings across versions.
-    // Debug builds use it too, so any build can update any other.
-    val signingProps = Properties().apply {
-        val f = rootProject.file("signing/signing.properties")
-        if (f.exists()) f.inputStream().use { load(it) }
-    }
+    // Signing keys are never in this repo. Release APKs are built unsigned and CI signs them with
+    // apksigner (.github/scripts/sign-apk.sh), which adds the proof that the old key handed over
+    // to the current one, so existing installs update in place. Debug builds are signed with the
+    // current key when CI provides it (NEXUS_KEYSTORE_*), so they install over release builds on
+    // Android 9+; built anywhere else they use the usual Android debug key.
+    val keystore = System.getenv("NEXUS_KEYSTORE_FILE")?.takeIf { it.isNotBlank() && file(it).exists() }
     signingConfigs {
-        create("nexus") {
-            storeFile = rootProject.file("signing/" + (signingProps.getProperty("storeFile") ?: "nexus-release.keystore"))
-            storePassword = signingProps.getProperty("storePassword")
-            keyAlias = signingProps.getProperty("keyAlias") ?: "nexus"
-            keyPassword = signingProps.getProperty("keyPassword")
+        if (keystore != null) create("nexus") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("NEXUS_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("NEXUS_KEY_ALIAS") ?: "nexus"
+            keyPassword = System.getenv("NEXUS_KEY_PASSWORD") ?: System.getenv("NEXUS_KEYSTORE_PASSWORD")
         }
     }
 
@@ -51,14 +47,14 @@ android {
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("nexus")
+            if (keystore != null) signingConfig = signingConfigs.getByName("nexus")
         }
         release {
             // R8 off again until it's verified on a device (it was a suspect in the v0.2.26 crashes).
             isMinifyEnabled = false
             isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("nexus")
+            signingConfig = null
         }
     }
 
@@ -104,6 +100,8 @@ dependencies {
     // Installs the baseline profiles that ship inside Compose etc. on sideloaded installs,
     // so code is pre-compiled instead of running interpreted for the first sessions.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    // Ed25519 signature check for updates (ReleaseSignature); Android only has it built in from 13.
+    implementation("com.google.crypto.tink:tink-android:1.15.0")
     // Album-art colours for the Spotify control centre.
     implementation("androidx.palette:palette-ktx:1.0.0")
     // On-device Gemini Nano (the phone's built-in AI) for Ask Nexus.
