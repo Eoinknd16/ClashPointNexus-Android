@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.eoinknd16.nexus.look.BackdropStyle
 import com.eoinknd16.nexus.look.BorderOverride
 import com.eoinknd16.nexus.look.BorderStyle
@@ -610,6 +611,12 @@ fun <T> nexusSpring(): androidx.compose.animation.core.SpringSpec<T> {
 /** Duration scaled by the user's speed setting. */
 fun nexusMs(base: Int): Int = (base / LookState.look.motion.speed.coerceIn(0.25f, 4f)).toInt().coerceAtLeast(1)
 
+/**
+ * True on the home screen, where panels, labels and buttons follow the theme's own HUD styling
+ * (borders, glow, brackets). Everywhere else they use the calmer rebuilt look.
+ */
+val LocalClassicPanels = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 fun HoloPanel(
     modifier: Modifier = Modifier,
@@ -617,12 +624,22 @@ fun HoloPanel(
     padding: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(modifier.holoPanel(accent).padding(padding), content = content)
+    if (LocalClassicPanels.current) { Column(modifier.holoPanel(accent).padding(padding), content = content); return }
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
+    val rim = if (accent == Nx.Cyan) com.eoinknd16.nexus.ui.Kit.Line else accent.copy(alpha = 0.35f)
+    Column(modifier.clip(shape).background(com.eoinknd16.nexus.ui.Kit.Surface).border(1.dp, rim, shape).padding(padding), content = content)
 }
 
-/** "// LABEL" section heading in the HUD style. */
+/** Section heading: small caps label (the HUD "// LABEL" on the home screen). */
 @Composable
 fun HudLabel(text: String, modifier: Modifier = Modifier, color: Color = Nx.Cyan) {
+    if (!LocalClassicPanels.current) {
+        Text(
+            text.uppercase(), modifier = modifier.padding(top = 4.dp), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 1.6.sp, color = if (color == Nx.Cyan) Nx.Muted else color,
+        )
+        return
+    }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(6.dp).background(color))
         Spacer(Modifier.width(8.dp))
@@ -767,6 +784,23 @@ fun NexusButton(
     onClick: () -> Unit,
 ) {
     val a = if (enabled) accent else Nx.Muted
+    if (!LocalClassicPanels.current) {
+        // Rebuilt look: a pill. Filled = solid accent; otherwise quiet glass with accent text.
+        val pill = androidx.compose.foundation.shape.CircleShape
+        val neutral = accent == Nx.Cyan || accent == Nx.Muted
+        Row(
+            modifier.then(if (enabled) Modifier.nexusPress(onClick) else Modifier).clip(pill)
+                .background(if (filled) a else Color.White.copy(alpha = 0.07f))
+                .border(1.dp, if (filled) Color.Transparent else Color.White.copy(alpha = 0.08f), pill)
+                .padding(horizontal = 18.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val fg = when { filled -> Color.White; !enabled -> Nx.Muted; neutral -> Nx.Text; else -> a }
+            if (icon != null) { Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
+            Text(text, fontSize = 14.sp, color = fg, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        return
+    }
     val shape = nexusShape(0.6f)
     Row(
         modifier

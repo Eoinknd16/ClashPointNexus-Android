@@ -213,7 +213,7 @@ open class MainActivity : ComponentActivity() {
                         popEnterTransition = { if (hops(initialState, targetState)) androidx.compose.animation.EnterTransition.None else ScreenTransitions.enter(t, ms, pop = true) },
                         popExitTransition = { if (hops(initialState, targetState)) androidx.compose.animation.ExitTransition.None else ScreenTransitions.exit(t, ms, pop = true) },
                     ) {
-                        composable(Routes.HOME) { HomeScreen() }
+                        composable(Routes.HOME) { androidx.compose.runtime.CompositionLocalProvider(com.eoinknd16.nexus.ui.fx.LocalClassicPanels provides true) { HomeScreen() } }
                         composable(Routes.APPS) { AppDrawerScreen() }
                         composable(Routes.TV) { TvScreen() }
                         composable(Routes.SEARCH) { SearchScreen() }
