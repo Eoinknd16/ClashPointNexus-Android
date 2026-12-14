@@ -97,9 +97,16 @@ fun <T> OptionGallery(
     }
     DisposableEffect(Unit) { onDispose { if (!kept) LookState.apply(original) } }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        // The dialog window stops above the navigation buttons; the extra padding keeps the buttons clear of them.
-        Column(Modifier.fillMaxSize().background(Color(0xFA05050A)).statusBarsPadding().navigationBarsPadding().padding(bottom = 12.dp)) {
+    // The pop-up window doesn't get told where the system bars are, so measure them here on the
+    // screen underneath (which does know) and pad by that, never less than the 3-button bar's height.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val navBottom = with(density) { androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(density).toDp() }
+    val statusTop = with(density) { androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(density).toDp() }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Column(
+            Modifier.fillMaxSize().background(Color(0xFA05050A))
+                .padding(top = maxOf(statusTop, 24.dp), bottom = maxOf(navBottom, 56.dp) + 16.dp),
+        ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
