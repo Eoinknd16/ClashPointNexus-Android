@@ -104,6 +104,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.eoinknd16.nexus.core.describe
 import com.eoinknd16.nexus.support.CastSession
@@ -201,61 +202,60 @@ fun RemoteScreen() {
     NexusBackdrop(intensity = 0.25f) {
         Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
             Column(Modifier.fillMaxSize()) {
-                // Header: back, title, power (Samsung on this Wi-Fi) and a menu for the rest.
-                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.IconButton({ com.eoinknd16.nexus.ui.goBack(nav, context) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Nx.Cyan) }
+                // Header: big title with the connection line under it; touchpad, power and more as round buttons.
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 18.dp, end = 16.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Remote", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Nx.Text)
+                        Text("Remote", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = Nx.Text, letterSpacing = (-0.5).sp)
                         StatusText(screen, state, checking)
                     }
-                    // Mode: D-pad or touchpad.
-                    androidx.compose.material3.IconButton({ touchpad = !touchpad; prefs.edit().putBoolean("touchpad", touchpad).apply() }) {
-                        Icon(if (touchpad) Icons.Filled.Gamepad else Icons.Filled.TouchApp, if (touchpad) "Use buttons" else "Use touchpad", tint = Nx.Cyan)
-                    }
-                    // Power and the other once-in-a-while keys live behind the power button.
-                    val samsung = screen is Screen.Tv && screen.tv.platform.contains("Samsung", true)
-                    if (samsung || screen is Screen.Pc) Box {
-                        androidx.compose.material3.IconButton({ haptic.performHapticFeedback(HapticFeedbackType.LongPress); powerMenu = true }) {
-                            Icon(Icons.Filled.PowerSettingsNew, "Power and input", tint = if (local != null || screen is Screen.Pc) Nx.Cyan else Nx.Muted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.eoinknd16.nexus.ui.KitIconButton(if (touchpad) Icons.Filled.Gamepad else Icons.Filled.TouchApp, if (touchpad) "Use buttons" else "Use touchpad") {
+                            touchpad = !touchpad; prefs.edit().putBoolean("touchpad", touchpad).apply()
                         }
-                        androidx.compose.material3.DropdownMenu(powerMenu, { powerMenu = false }, containerColor = Nx.Deep) {
-                            @Composable fun pi(label: String, go: () -> Unit) = androidx.compose.material3.DropdownMenuItem(text = { Text(label, color = Nx.Text) }, onClick = { powerMenu = false; go() })
-                            if (screen is Screen.Pc) {
-                                pi("Wake ${screen.name}") { act("Wake") { c.pc.wake(screen.cfg) }; note = "Wake-up sent" }
-                            } else if (screen is Screen.Tv) {
-                                val tv = screen.tv
-                                if (local == null) pi("Find ${screen.name} on Wi-Fi") {
-                                    scope.launch {
-                                        note = "Looking for the TV on this Wi-Fi…"
-                                        val found = SamsungLocal.discover(context)
-                                        when {
-                                            found.isEmpty() -> note = "No Samsung TV answered on this Wi-Fi. Is the TV on and the phone on the same network?"
-                                            found.size == 1 -> { SamsungLocal.link(tv.deviceId, found[0]); note = "Found ${found[0].name}. Power controls are ready."; linkTick++ }
-                                            else -> choices = found
-                                        }
+                        val samsung = screen is Screen.Tv && screen.tv.platform.contains("Samsung", true)
+                        if (samsung || screen is Screen.Pc) com.eoinknd16.nexus.ui.KitIconButton(Icons.Filled.PowerSettingsNew, "Power and input", accent = local != null || screen is Screen.Pc) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress); powerMenu = true
+                        }
+                        com.eoinknd16.nexus.ui.KitIconButton(Icons.Filled.Menu, "More") { menu = true }
+                    }
+                }
+                if (powerMenu) com.eoinknd16.nexus.ui.KitSheet({ powerMenu = false }, "Power & input") {
+                    com.eoinknd16.nexus.ui.KitGroup {
+                        @Composable fun pi(label: String, go: () -> Unit) = com.eoinknd16.nexus.ui.KitRow(label, null, null) { powerMenu = false; go() }
+                        if (screen is Screen.Pc) {
+                            pi("Wake ${screen.name}") { act("Wake") { c.pc.wake(screen.cfg) }; note = "Wake-up sent" }
+                        } else if (screen is Screen.Tv) {
+                            val tv = screen.tv
+                            if (local == null) pi("Find ${screen.name} on Wi-Fi") {
+                                scope.launch {
+                                    note = "Looking for the TV on this Wi-Fi…"
+                                    val found = SamsungLocal.discover(context)
+                                    when {
+                                        found.isEmpty() -> note = "No Samsung TV answered on this Wi-Fi. Is the TV on and the phone on the same network?"
+                                        found.size == 1 -> { SamsungLocal.link(tv.deviceId, found[0]); note = "Found ${found[0].name}. Power controls are ready."; linkTick++ }
+                                        else -> choices = found
                                     }
-                                } else {
-                                    pi("Turn on & open Nexus") { scope.launch { runCatching { SamsungLocal.powerOnAndOpen(local, tv.deviceId) { note = it } }.fold({ note = it }, { note = it.message ?: it.describe() }) } }
-                                    pi("Open Nexus") { act("Nexus") { SamsungLocal.openNexus(local, tv.deviceId) } }
-                                    pi("Input / source") { act("Input") { SamsungLocal.key(local, "KEY_SOURCE", tv.deviceId) } }
-                                    pi("Mute") { act("Mute") { SamsungLocal.key(local, "KEY_MUTE", tv.deviceId) } }
-                                    pi("Turn off") { act("Power") { SamsungLocal.key(local, "KEY_POWER", tv.deviceId) } }
                                 }
+                            } else {
+                                pi("Turn on & open Nexus") { scope.launch { runCatching { SamsungLocal.powerOnAndOpen(local, tv.deviceId) { note = it } }.fold({ note = it }, { note = it.message ?: it.describe() }) } }
+                                pi("Open Nexus") { act("Nexus") { SamsungLocal.openNexus(local, tv.deviceId) } }
+                                pi("Input / source") { act("Input") { SamsungLocal.key(local, "KEY_SOURCE", tv.deviceId) } }
+                                pi("Mute") { act("Mute") { SamsungLocal.key(local, "KEY_MUTE", tv.deviceId) } }
+                                pi("Turn off") { act("Power") { SamsungLocal.key(local, "KEY_POWER", tv.deviceId) } }
                             }
                         }
                     }
-                    Box {
-                        androidx.compose.material3.IconButton({ menu = true }) { Icon(Icons.Filled.Menu, "Menu", tint = Nx.Cyan) }
-                        androidx.compose.material3.DropdownMenu(menu, { menu = false }, containerColor = Nx.Deep) {
-                            @Composable fun item(label: String, go: () -> Unit) = androidx.compose.material3.DropdownMenuItem(text = { Text(label, color = Nx.Text) }, onClick = { menu = false; go() })
-                            item("Search on ${screen?.name ?: "the screen"}") { screen?.let { Screens.choose(it) }; nav.navigate(Routes.SEARCH) }
-                            item("Menu key") { key("menu") }
-                            if (screen is Screen.Tv) item("Type on ${screen.name}") { typeOpen = true }
-                            item("Pair a TV") { pairing = true }
-                            if (screen is Screen.Pc) item("Full PC remote") { scope.launch { c.pc.switchTo(screen.cfg.key); nav.navigate(Routes.PC) } }
-                            if (screen is Screen.Tv) item("Unpair ${screen.name}") { unpair = true }
-                            if (screen is Screen.Tv && local != null) item("Forget this TV's Wi-Fi link") { SamsungLocal.unlink(screen.tv.deviceId); linkTick++ }
-                        }
+                }
+                if (menu) com.eoinknd16.nexus.ui.KitSheet({ menu = false }, screen?.name ?: "Remote") {
+                    com.eoinknd16.nexus.ui.KitGroup {
+                        @Composable fun item(label: String, go: () -> Unit) = com.eoinknd16.nexus.ui.KitRow(label, null, null) { menu = false; go() }
+                        item("Search on ${screen?.name ?: "the screen"}") { screen?.let { Screens.choose(it) }; nav.navigate(Routes.SEARCH) }
+                        item("Menu key") { key("menu") }
+                        if (screen is Screen.Tv) item("Type on ${screen.name}") { typeOpen = true }
+                        item("Pair a TV") { pairing = true }
+                        if (screen is Screen.Pc) item("Full PC remote") { scope.launch { c.pc.switchTo(screen.cfg.key); nav.navigate(Routes.PC) } }
+                        if (screen is Screen.Tv) item("Unpair ${screen.name}") { unpair = true }
+                        if (screen is Screen.Tv && local != null) item("Forget this TV's Wi-Fi link") { SamsungLocal.unlink(screen.tv.deviceId); linkTick++ }
                     }
                 }
 
@@ -389,13 +389,13 @@ private fun StatusText(screen: Screen?, st: ScreenState?, checking: Boolean) {
         !st.online -> "${screen.name} is off or Nexus is closed · ⏻" to Nx.Amber
         else -> "Connected to ${screen.name}" to Nx.Lime
     }
-    Text(text, color = color, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(text, color = color, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
 private fun RoundKey(label: String, size: Int = 54, accent: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.size(size.dp).clip(CircleShape).background(if (accent) Nx.Cyan else Color(0xFF1A1A1A)).nexusPress(onClick),
+        Modifier.size(size.dp).clip(CircleShape).background(if (accent) Nx.Cyan else Color.White.copy(alpha = 0.07f)).border(1.dp, if (accent) Color.Transparent else Color.White.copy(alpha = 0.09f), CircleShape).nexusPress(onClick),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = if (accent) Color.White else Nx.Text, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1) }
 }
@@ -403,7 +403,7 @@ private fun RoundKey(label: String, size: Int = 54, accent: Boolean = false, onC
 @Composable
 private fun Rocker(label: String, enabled: Boolean = true, up: () -> Unit, down: () -> Unit, upIcon: ImageVector = Icons.Filled.Add, downIcon: ImageVector = Icons.Filled.Remove) {
     Column(
-        Modifier.width(60.dp).height(136.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF1A1A1A)).graphicsLayer { alpha = if (enabled) 1f else 0.45f },
+        Modifier.width(60.dp).height(136.dp).clip(RoundedCornerShape(30.dp)).background(Color.White.copy(alpha = 0.07f)).border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(30.dp)).graphicsLayer { alpha = if (enabled) 1f else 0.45f },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Box(Modifier.size(58.dp).nexusPress({ up() }), contentAlignment = Alignment.Center) { Icon(upIcon, "$label up", tint = Nx.Text) }
@@ -474,8 +474,8 @@ private fun PanelChip(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun ScreenChip(name: String, selected: Boolean, dot: Color, onClick: () -> Unit) {
-    val bg by animateColorAsState(if (selected) Nx.Cyan.copy(alpha = 0.22f) else Nx.Text.copy(alpha = 0.05f), tween(220), label = "chipBg")
-    val border by animateColorAsState(if (selected) Nx.Cyan else Nx.Text.copy(alpha = 0.10f), tween(220), label = "chipBorder")
+    val bg by animateColorAsState(if (selected) Color.White else Nx.Text.copy(alpha = 0.06f), tween(220), label = "chipBg")
+    val border by animateColorAsState(if (selected) Color.Transparent else Nx.Text.copy(alpha = 0.10f), tween(220), label = "chipBorder")
     val shape = RoundedCornerShape(50)
     Row(
         Modifier.clip(shape).background(bg).border(1.dp, border, shape).nexusPress(onClick).padding(horizontal = 14.dp, vertical = 9.dp),
@@ -483,7 +483,7 @@ private fun ScreenChip(name: String, selected: Boolean, dot: Color, onClick: () 
     ) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
         Spacer(Modifier.width(8.dp))
-        Text(name, style = MaterialTheme.typography.labelLarge, color = if (selected) Nx.Text else Nx.Muted, maxLines = 1)
+        Text(name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (selected) Color(0xFF0A0A0D) else Nx.Text.copy(alpha = 0.75f), maxLines = 1)
     }
 }
 
@@ -741,16 +741,16 @@ private fun Touchpad(onDir: (String) -> Unit, onOk: () -> Unit) {
 private fun DPad(onKey: (String) -> Unit) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(220.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF202020), Color(0xFF151515)))).border(1.dp, Nx.Cyan.copy(alpha = 0.18f), CircleShape),
+            Modifier.size(220.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.06f)).border(1.dp, Color.White.copy(alpha = 0.1f), CircleShape),
         ) {
             DirKey(Icons.Filled.KeyboardArrowUp, Modifier.align(Alignment.TopCenter)) { onKey("up") }
             DirKey(Icons.Filled.KeyboardArrowDown, Modifier.align(Alignment.BottomCenter)) { onKey("down") }
             DirKey(Icons.Filled.KeyboardArrowLeft, Modifier.align(Alignment.CenterStart)) { onKey("left") }
             DirKey(Icons.Filled.KeyboardArrowRight, Modifier.align(Alignment.CenterEnd)) { onKey("right") }
             Box(
-                Modifier.align(Alignment.Center).size(88.dp).clip(CircleShape).background(Color(0xFF0E0E0E)).border(2.dp, Nx.Cyan, CircleShape).nexusPress({ onKey("ok") }),
+                Modifier.align(Alignment.Center).size(88.dp).clip(CircleShape).background(Color.White).nexusPress({ onKey("ok") }),
                 contentAlignment = Alignment.Center,
-            ) { Text("OK", color = Nx.Text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            ) { Text("OK", color = Color(0xFF0A0A0D), fontSize = 20.sp, fontWeight = FontWeight.Black) }
         }
     }
 }
