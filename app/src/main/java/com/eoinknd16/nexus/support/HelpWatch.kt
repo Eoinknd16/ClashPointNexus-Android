@@ -84,7 +84,7 @@ object HelpWatch {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = NotificationCompat.Builder(app, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_launcher_mono)
             .setContentTitle("$name is asking for help")
             .setContentText(note.ifBlank { "Tap to see the TV and fix it" })
             .setPriority(NotificationCompat.PRIORITY_HIGH)
