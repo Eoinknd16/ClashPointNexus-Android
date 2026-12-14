@@ -427,7 +427,17 @@ fun CustomizeScreen(initialSection: String? = null, initialQuery: String = "") {
 
                 // ---- Assistant & system ----
                 Section("Ask Nexus (AI)", "The assistant in search", icon = androidx.compose.material.icons.Icons.Filled.AutoAwesome, heading = "Assistant & system", searchable = false, keywords = "ai claude gemini assistant ask") { AiSection() }
-                Section("Updates", "Nexus ${com.eoinknd16.nexus.BuildConfig.VERSION_NAME}", icon = androidx.compose.material.icons.Icons.Filled.SystemUpdate, searchable = false, keywords = "update version download") { com.eoinknd16.nexus.ui.update.UpdateSection() }
+                Section("Updates", "Nexus ${com.eoinknd16.nexus.BuildConfig.VERSION_NAME}", icon = androidx.compose.material.icons.Icons.Filled.SystemUpdate, searchable = false, keywords = "update version download") {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
+                        com.eoinknd16.nexus.ui.NexusRing(44.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text("Nexus", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Nx.Text, letterSpacing = 2.sp)
+                            Text("Version ${com.eoinknd16.nexus.BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = Nx.Muted)
+                        }
+                    }
+                    com.eoinknd16.nexus.ui.update.UpdateSection()
+                }
                 if (com.eoinknd16.nexus.BuildConfig.FLAVOR != "tv") Section("Use as home screen", "Make Nexus your launcher", icon = androidx.compose.material.icons.Icons.Filled.Home, searchable = false, keywords = "launcher default home app") {
                     Hint("Android asks which home app to use: pick Nexus. Switch back the same way any time.")
                     Spacer(Modifier.height(8.dp))

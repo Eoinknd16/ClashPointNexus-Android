@@ -89,7 +89,10 @@ fun YouScreen() {
 
     NexusBackdrop(intensity = 0.25f) {
         Column(Modifier.fillMaxSize().imePadding()) {
-            KitTitle("You", null, Modifier.statusBarsPadding().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 10.dp))
+            Row(Modifier.statusBarsPadding().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                KitTitle("You", null, Modifier.weight(1f))
+                com.eoinknd16.nexus.ui.NexusRing(30.dp)
+            }
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -97,8 +100,9 @@ fun YouScreen() {
                 // Who you are: the Stremio account behind progress, library and addons.
                 KitCard(padding = 16, onClick = { nav.navigate(Routes.setSection("Stremio account")) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val letter = account.email.firstOrNull()?.uppercaseChar()?.toString() ?: "N"
-                        Box(Modifier.size(54.dp).clip(CircleShape).background(Nx.Cyan), contentAlignment = Alignment.Center) {
+                        val letter = account.email.firstOrNull()?.uppercaseChar()?.toString()
+                        if (letter == null) com.eoinknd16.nexus.ui.NexusRing(54.dp)
+                        else Box(Modifier.size(54.dp).clip(CircleShape).background(Nx.Cyan), contentAlignment = Alignment.Center) {
                             Text(letter, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
                         }
                         Spacer(Modifier.width(14.dp))

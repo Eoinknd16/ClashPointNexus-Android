@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -210,3 +212,21 @@ fun Modifier.kitPanel(
 
 /** Rebuilt stand-in for the theme's cut corners outside the home screen. */
 fun kitShape(scale: Float = 1f): androidx.compose.ui.graphics.Shape = RoundedCornerShape((6f + 16f * scale).dp)
+
+/** The Nexus ring logo: a sweep from the accent through peach to violet (as on the TV, PC and app icon). */
+@Composable
+fun NexusRing(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, spin: Boolean = false) {
+    val accent = com.eoinknd16.nexus.ui.theme.Nx.Cyan
+    val angle = if (spin) {
+        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "ring")
+        t.animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(2400, easing = androidx.compose.animation.core.LinearEasing)), label = "spin").value
+    } else 0f
+    androidx.compose.foundation.Canvas(modifier.size(size).graphicsLayer { rotationZ = angle }) {
+        val w = this.size.minDimension * 0.17f
+        drawCircle(
+            Brush.sweepGradient(listOf(accent, Color(0xFFFFB199), Color(0xFF7A5CFF), accent), center),
+            radius = this.size.minDimension / 2 - w / 2,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(w),
+        )
+    }
+}

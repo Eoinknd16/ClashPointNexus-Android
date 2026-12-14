@@ -1337,7 +1337,7 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
         val title = if (items.size == 1) "${SOURCE_LABELS[top.source] ?: "Signal"} · score ${top.score}" else "${items.size} new market signals"
         val style = NotificationCompat.InboxStyle().also { s -> items.sortedByDescending { it.score }.take(5).forEach { s.addLine(it.title) } }
         val n = NotificationCompat.Builder(app, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_launcher_mono)
             .setContentTitle(title)
             .setContentText(top.title)
             .setStyle(if (items.size == 1) NotificationCompat.BigTextStyle().bigText(top.title + "\n" + top.reasons.joinToString(" · ")) else style)
@@ -1359,7 +1359,7 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
         val title = if (alerts.size == 1) "Watchlist · ${alerts[0].ticker}" else "Watchlist · ${alerts.size} updates"
         val style = NotificationCompat.InboxStyle().also { s -> alerts.takeLast(6).forEach { s.addLine("${it.ticker}: ${it.text}") } }
         val n = NotificationCompat.Builder(app, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_launcher_mono)
             .setContentTitle(title)
             .setContentText(alerts.last().let { "${it.ticker}: ${it.text}" })
             .setStyle(if (alerts.size == 1) NotificationCompat.BigTextStyle().bigText(alerts[0].text) else style)
@@ -1379,7 +1379,7 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = NotificationCompat.Builder(app, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_launcher_mono)
             .setContentTitle("New picks: " + t.picks.joinToString(", ") { it.ticker })
             .setContentText(t.picks.joinToString(" · ") { "${it.ticker} ${it.score}" })
             .setContentIntent(open)
