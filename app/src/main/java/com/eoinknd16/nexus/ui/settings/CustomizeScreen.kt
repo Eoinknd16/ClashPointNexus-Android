@@ -142,7 +142,6 @@ fun CustomizeScreen(initialSection: String? = null, initialQuery: String = "") {
 
     NexusBackdrop(intensity = 0.5f) {
         Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
-            var showPreview by rememberSaveable { mutableStateOf(false) }
             ScreenHeader(
                 openSection ?: "Settings",
                 if (openSection == null) "Nexus ${com.eoinknd16.nexus.BuildConfig.VERSION_NAME}" else null,
@@ -151,10 +150,7 @@ fun CustomizeScreen(initialSection: String? = null, initialQuery: String = "") {
             ) {
                 if (canUndo) com.eoinknd16.nexus.ui.KitIconButton(Icons.AutoMirrored.Filled.Undo, "Undo") { c.undoLook() }
                 com.eoinknd16.nexus.ui.KitIconButton(Icons.Filled.Bookmarks, "Setups") { nav.navigate(Routes.SETUPS) }
-                com.eoinknd16.nexus.ui.KitIconButton(if (showPreview) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, if (showPreview) "Hide preview" else "Preview", accent = showPreview) { showPreview = !showPreview }
             }
-            // Pinned above the options so it stays in view while you scroll and tweak.
-            if (showPreview) LookPreview(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             if (openSection == null) SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalSectionMode provides mode,
@@ -188,24 +184,9 @@ fun CustomizeScreen(initialSection: String? = null, initialQuery: String = "") {
                     }
                 }
                 Section("Presets", "Current: ${look.presetName}", icon = androidx.compose.material.icons.Icons.Filled.AutoAwesome, searchable = false, keywords = "theme style preset") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Presets.all.forEach { p ->
-                            val preview = p.apply(look)
-                            Column(
-                                Modifier.width(150.dp).nexusPress({ edit("Preset “${p.name}” applied", p.apply) }).clip(com.eoinknd16.nexus.ui.fx.nexusShape(0.6f))
-                                    .background(parseColor(preview.palette.background)).padding(10.dp),
-                            ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    listOf(preview.palette.accent, preview.palette.accent2, preview.palette.warn, preview.palette.text).forEach {
-                                        Box(Modifier.size(14.dp).clip(CircleShape).background(parseColor(it)))
-                                    }
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                Text(p.name, style = MaterialTheme.typography.titleMedium, color = parseColor(preview.palette.text))
-                                Text(p.description, style = MaterialTheme.typography.labelSmall, color = parseColor(preview.palette.muted), maxLines = 2)
-                            }
-                        }
-                    }
+                    val cur = Presets.all.firstOrNull { it.name == look.presetName } ?: Presets.all.first()
+                    Hint("Swipe through every preset on a preview of your home screen.")
+                    GalleryRow("Preset", Presets.all, cur, { it.name }, description = { it.description }, tryOn = { l, p -> p.apply(l) }) { p -> edit("Preset “${p.name}” applied", p.apply) }
                 }
 
                 Section("Colours", "Accent ${look.palette.accent.uppercase()} · panels ${(look.palette.panelOpacity * 100).roundToInt()}%", icon = androidx.compose.material.icons.Icons.Filled.PaletteIcon, onReset = { edit(undoLabel = "Colours reset") { it.copy(palette = Palette()) } }) {
@@ -250,14 +231,14 @@ fun CustomizeScreen(initialSection: String? = null, initialQuery: String = "") {
                     ChoiceRow("Headings", FontChoice.entries, f.heading, { it.label }, preview = { FontSample(it) }) { v -> edit { it.copy(fonts = f.copy(heading = v)) } }
                     ChoiceRow("Body text", FontChoice.entries, f.body, { it.label }, preview = { FontSample(it) }) { v -> edit { it.copy(fonts = f.copy(body = v)) } }
                     ChoiceRow("HUD labels", FontChoice.entries, f.label, { it.label }, preview = { FontSample(it) }) { v -> edit { it.copy(fonts = f.copy(label = v)) } }
-                    ChoiceRow("Clock", FontChoice.entries, f.clock, { it.label }, preview = { FontSample(it) }) { v -> edit { it.copy(fonts = f.copy(clock = v)) } }
+                    GalleryRow("Clock", FontChoice.entries, f.clock, { it.label }, tryOn = { l, v -> l.copy(fonts = l.fonts.copy(clock = v)) }) { v -> edit { it.copy(fonts = f.copy(clock = v)) } }
                     SliderRow("Text size", f.scale, 0.8f..1.4f, { "${(it * 100).roundToInt()}%" }) { v -> edit { it.copy(fonts = f.copy(scale = v)) } }
                     ToggleRow("UPPERCASE labels", f.uppercaseLabels) { v -> edit { it.copy(fonts = f.copy(uppercaseLabels = v)) } }
                 }
 
                 Section("Panels & borders", "${look.shape.borderStyle.label} · ${look.shape.cornerSize.roundToInt()}dp corners", icon = androidx.compose.material.icons.Icons.Filled.CropSquare, onReset = { edit(undoLabel = "Panels reset") { it.copy(shape = com.eoinknd16.nexus.look.ShapeStyle()) } }) {
                     val s = look.shape
-                    ChoiceRow("Border style", com.eoinknd16.nexus.look.BorderStyle.entries, s.borderStyle, { it.label }) { v -> edit { it.copy(shape = s.copy(borderStyle = v, gradientBorder = true)) } }
+                    GalleryRow("Border style", com.eoinknd16.nexus.look.BorderStyle.entries, s.borderStyle, { it.label }, tryOn = { l, v -> l.copy(shape = l.shape.copy(borderStyle = v, gradientBorder = true)) }) { v -> edit { it.copy(shape = s.copy(borderStyle = v, gradientBorder = true)) } }
                     val bslots = listOf("accent" to "Accent (per tile)", "accent2" to "Second accent", "warn" to "Highlight", "text" to "Text", "custom" to "Custom")
                     ChoiceRow(
                         "Border colour", bslots.map { it.first }, if (s.borderColor.startsWith("#")) "custom" else s.borderColor,
@@ -269,7 +250,7 @@ fun CustomizeScreen(initialSection: String? = null, initialQuery: String = "") {
                     if (s.borderStyle == com.eoinknd16.nexus.look.BorderStyle.Neon) {
                         SliderRow("Neon loop time", s.neonSpeed, 0.5f..15f, { "%.1fs".format(it) }) { v -> edit { it.copy(shape = s.copy(neonSpeed = v)) } }
                     }
-                    ChoiceRow("Corners", CornerStyle.entries, s.corners, { it.label }) { v -> edit { it.copy(shape = s.copy(corners = v)) } }
+                    GalleryRow("Corners", CornerStyle.entries, s.corners, { it.label }, tryOn = { l, v -> l.copy(shape = l.shape.copy(corners = v)) }) { v -> edit { it.copy(shape = s.copy(corners = v)) } }
                     SliderRow("Corner size", s.cornerSize, 0f..32f, { "${it.roundToInt()}dp" }) { v -> edit { it.copy(shape = s.copy(cornerSize = v)) } }
                     SliderRow("Border width", s.borderWidth, 0f..4f, { "%.1fdp".format(it) }) { v -> edit { it.copy(shape = s.copy(borderWidth = v)) } }
                     SliderRow("Glow", s.glow, 0f..1f, { "${(it * 100).roundToInt()}%" }) { v -> edit { it.copy(shape = s.copy(glow = v)) } }
@@ -278,7 +259,7 @@ fun CustomizeScreen(initialSection: String? = null, initialQuery: String = "") {
 
                 Section("Backdrop", "${look.backdrop.style.label}" + if (look.backdrop.animated) "" else " · still", icon = androidx.compose.material.icons.Icons.Filled.Wallpaper, onReset = { edit(undoLabel = "Backdrop reset") { it.copy(backdrop = com.eoinknd16.nexus.look.Backdrop()) } }) {
                     val b = look.backdrop
-                    ChoiceRow("Style", BackdropStyle.entries, b.style, { it.label }) { v -> edit { it.copy(backdrop = b.copy(style = v)) } }
+                    GalleryRow("Background", BackdropStyle.entries, b.style, { it.label }, tryOn = { l, v -> l.copy(backdrop = l.backdrop.copy(style = v)) }) { v -> edit { it.copy(backdrop = b.copy(style = v)) } }
                     if (b.style == BackdropStyle.Wallpaper) {
                         SliderRow("Darken the wallpaper", b.wallpaperDim, 0f..0.9f, { "${(it * 100).roundToInt()}%" }) { v -> edit { it.copy(backdrop = b.copy(wallpaperDim = v)) } }
                         if (android.os.Build.VERSION.SDK_INT >= 31) SliderRow("Blur the wallpaper", b.wallpaperBlur, 0f..60f, { if (it < 1f) "Off" else "${it.roundToInt()}dp" }) { v -> edit { it.copy(backdrop = b.copy(wallpaperBlur = v)) } }
