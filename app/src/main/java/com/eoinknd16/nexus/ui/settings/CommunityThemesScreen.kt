@@ -32,6 +32,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.filled.CropSquare
+import androidx.compose.material.icons.filled.RoundedCorner
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +61,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.eoinknd16.nexus.core.Http
 import com.eoinknd16.nexus.core.describe
@@ -281,11 +289,13 @@ fun CommunityThemesScreen() {
     val current = LookState.look.let { LookState.base.presetName } // reading look re-runs this when themes change
     val mediaName = LookState.base.mediaSkin?.name
     var picking by remember { mutableStateOf<CommunityTheme?>(null) }
+    var gallery by remember { mutableStateOf<String?>(null) }
+    val nav = com.eoinknd16.nexus.ui.LocalNav.current
     LaunchedEffect(attempt) { runCatching { CommunityThemes.list() }.fold({ themes = it }, { error = it.describe() }) }
 
     NexusBackdrop(intensity = 0.4f) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            ScreenHeader("Community themes", "shared by every Nexus · PC, phone, TVs")
+            ScreenHeader("Themes", "Everything premade, in one place")
             val list = themes
             when {
                 error != null -> EmptyBlock("Couldn't load themes", error!!) { NexusButton("Try again") { error = null; themes = null; attempt++ } }
@@ -340,13 +350,69 @@ fun CommunityThemesScreen() {
                         }
                     }
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text("Every theme can go on your home screen, Movies & TV, or both: tap one to choose.", color = Nx.Muted, style = MaterialTheme.typography.bodySmall)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            com.eoinknd16.nexus.ui.KitSection("Full themes", "Swipe through ›") { gallery = "themes" }
+                            Text("Colours, fonts, panels, background and the Movies & TV layout together. Each can go on your home screen, Movies & TV, or both.", color = Nx.Muted, fontSize = 12.sp)
+                        }
                     }
                     items(list, key = { it.folder }) { t ->
                         ThemeCard(t, t.name == current || t.name == mediaName) { picking = t }
                     }
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        val b = LookState.base
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Spacer(Modifier.height(6.dp))
+                            com.eoinknd16.nexus.ui.KitSection("Pieces")
+                            Text("Just one part of the look. Swipe through each on a preview, then keep the one you like.", color = Nx.Muted, fontSize = 12.sp)
+                            com.eoinknd16.nexus.ui.KitGroup {
+                                com.eoinknd16.nexus.ui.KitRow("Looks", b.presetName, Icons.Filled.AutoAwesome, value = "${com.eoinknd16.nexus.look.Presets.all.size}") { gallery = "presets" }
+                                com.eoinknd16.nexus.ui.KitRow("Backgrounds", b.backdrop.style.label, Icons.Filled.Wallpaper, value = "${com.eoinknd16.nexus.look.BackdropStyle.entries.size}") { gallery = "backdrop" }
+                                com.eoinknd16.nexus.ui.KitRow("Panels & borders", b.shape.borderStyle.label, Icons.Filled.CropSquare, value = "${com.eoinknd16.nexus.look.BorderStyle.entries.size}") { gallery = "border" }
+                                com.eoinknd16.nexus.ui.KitRow("Corners", b.shape.corners.label, Icons.Filled.RoundedCorner, value = "${com.eoinknd16.nexus.look.CornerStyle.entries.size}") { gallery = "corners" }
+                                com.eoinknd16.nexus.ui.KitRow("Clock fonts", b.fonts.clock.label, Icons.Filled.Schedule, value = "${com.eoinknd16.nexus.look.FontChoice.entries.size}") { gallery = "clock" }
+                                com.eoinknd16.nexus.ui.KitRow("Movies & TV layouts", (b.mediaSkin?.tv?.layout ?: b.tv.layout).label, Icons.Filled.Movie, value = "${com.eoinknd16.nexus.look.TvLayout.entries.size}", divider = false) { gallery = "tvlayout" }
+                            }
+                            if (!com.eoinknd16.nexus.ui.fx.TvMode.enabled) {
+                                Spacer(Modifier.height(6.dp))
+                                com.eoinknd16.nexus.ui.KitSection("Your setups")
+                                com.eoinknd16.nexus.ui.KitGroup {
+                                    com.eoinknd16.nexus.ui.KitRow("Saved setups", "Whole home screens you've saved: switch between them", Icons.Filled.Bookmarks, divider = false) { nav.navigate(com.eoinknd16.nexus.ui.Routes.SETUPS) }
+                                }
+                            }
+                        }
+                    }
                 }
             }
+        }
+    }
+
+    val b = LookState.base
+    fun edit(label: String, t: (com.eoinknd16.nexus.look.Look) -> com.eoinknd16.nexus.look.Look) = c.editLook(label, t)
+    val close = { gallery = null }
+    when (gallery) {
+        "themes" -> themes?.let { list ->
+            OptionGallery(
+                "Full themes", list, list.firstOrNull { it.name == current } ?: list.first(), { it.name }, { t -> t.author?.let { "by $it" } },
+                tryOn = { l, t -> CommunityThemes.install(l, CommunityThemes.tuned(t, CommunityThemes.picks(context, t.folder)), CommunityThemes.Where.Everywhere) },
+                onDismiss = close, pickLabel = "Choose…",
+            ) { t -> picking = t }
+        }
+        "presets" -> {
+            val all = com.eoinknd16.nexus.look.Presets.all
+            OptionGallery("Looks", all, all.firstOrNull { it.name == b.presetName } ?: all.first(), { it.name }, { it.description }, tryOn = { l, p -> p.apply(l) }, onDismiss = close) { p -> edit("Look “${p.name}”", p.apply) }
+        }
+        "backdrop" -> OptionGallery("Backgrounds", com.eoinknd16.nexus.look.BackdropStyle.entries, b.backdrop.style, { it.label }, tryOn = { l, v -> l.copy(backdrop = l.backdrop.copy(style = v)) }, onDismiss = close) { v -> edit("Background") { it.copy(backdrop = it.backdrop.copy(style = v)) } }
+        "border" -> OptionGallery("Panels & borders", com.eoinknd16.nexus.look.BorderStyle.entries, b.shape.borderStyle, { it.label }, tryOn = { l, v -> l.copy(shape = l.shape.copy(borderStyle = v, gradientBorder = true)) }, onDismiss = close) { v -> edit("Border style") { it.copy(shape = it.shape.copy(borderStyle = v, gradientBorder = true)) } }
+        "corners" -> OptionGallery("Corners", com.eoinknd16.nexus.look.CornerStyle.entries, b.shape.corners, { it.label }, tryOn = { l, v -> l.copy(shape = l.shape.copy(corners = v)) }, onDismiss = close) { v -> edit("Corners") { it.copy(shape = it.shape.copy(corners = v)) } }
+        "clock" -> OptionGallery("Clock fonts", com.eoinknd16.nexus.look.FontChoice.entries, b.fonts.clock, { it.label }, tryOn = { l, v -> l.copy(fonts = l.fonts.copy(clock = v)) }, onDismiss = close) { v -> edit("Clock font") { it.copy(fonts = it.fonts.copy(clock = v)) } }
+        "tvlayout" -> {
+            // Movies & TV's own theme (if any) would win, so the pick clears its layout.
+            fun withLayout(l: com.eoinknd16.nexus.look.Look, v: com.eoinknd16.nexus.look.TvLayout) =
+                l.copy(tv = l.tv.copy(layout = v), mediaSkin = l.mediaSkin?.let { sk -> sk.copy(tv = sk.tv?.copy(layout = null)) })
+            OptionGallery(
+                "Movies & TV layouts", com.eoinknd16.nexus.look.TvLayout.entries, b.mediaSkin?.tv?.layout ?: b.tv.layout, { it.label },
+                tryOn = ::withLayout, onDismiss = close, preview = { TvLayoutMock(it) },
+            ) { v -> edit("Movies & TV layout") { withLayout(it, v) } }
         }
     }
 

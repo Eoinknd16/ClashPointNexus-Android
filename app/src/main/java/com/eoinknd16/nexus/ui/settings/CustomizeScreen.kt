@@ -175,20 +175,14 @@ fun CustomizeScreen(initialSection: String? = null, initialQuery: String = "") {
 
                 // ---- Look & feel ----
                 Section("Themes", LookState.base.mediaSkin?.let { "${look.presetName} · movies & TV: ${it.name}" } ?: look.presetName, icon = androidx.compose.material.icons.Icons.Filled.Style, heading = "Look & feel", searchable = false, keywords = "theme community share skin store") {
-                    Hint("Full themes change colours, fonts, shapes, motion and the movies & TV layout. You can use one on home and another in movies & TV.")
+                    Hint("Everything premade lives in Themes: full themes, looks, backgrounds, panel styles, corners, clock fonts, Movies & TV layouts and your saved setups, each with a swipe-through preview.")
                     Spacer(Modifier.height(8.dp))
-                    NexusButton("Browse themes", accent = Nx.Magenta, filled = true) { nav.navigate(Routes.THEMES) }
+                    NexusButton("Open Themes", accent = Nx.Magenta, filled = true) { nav.navigate(Routes.THEMES) }
                     if (LookState.base.mediaSkin != null) {
                         Spacer(Modifier.height(8.dp))
                         NexusButton("Use the same theme in movies & TV") { edit("Theme") { it.copy(mediaSkin = null) } }
                     }
                 }
-                Section("Presets", "Current: ${look.presetName}", icon = androidx.compose.material.icons.Icons.Filled.AutoAwesome, searchable = false, keywords = "theme style preset") {
-                    val cur = Presets.all.firstOrNull { it.name == look.presetName } ?: Presets.all.first()
-                    Hint("Swipe through every preset on a preview of your home screen.")
-                    GalleryRow("Preset", Presets.all, cur, { it.name }, description = { it.description }, tryOn = { l, p -> p.apply(l) }) { p -> edit("Preset “${p.name}” applied", p.apply) }
-                }
-
                 Section("Colours", "Accent ${look.palette.accent.uppercase()} · panels ${(look.palette.panelOpacity * 100).roundToInt()}%", icon = androidx.compose.material.icons.Icons.Filled.PaletteIcon, onReset = { edit(undoLabel = "Colours reset") { it.copy(palette = Palette()) } }) {
                     if (android.os.Build.VERSION.SDK_INT >= 31) ToggleRow(
                         "Follow my wallpaper's colours", look.palette.followWallpaper,
