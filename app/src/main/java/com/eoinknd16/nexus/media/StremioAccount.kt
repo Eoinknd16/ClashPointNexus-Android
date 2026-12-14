@@ -48,7 +48,7 @@ object StremioAccount {
         val raw = Http.postJson("$API/$method", body.toString(), timeoutMs = 20_000)
         val root = Http.json.parseToJsonElement(raw).jsonObject
         (root["error"] as? JsonObject)?.let { err ->
-            throw StremioApiException((err["message"] as? JsonPrimitive)?.contentOrNull ?: "Stremio API error")
+            throw StremioApiException((err["message"] as? JsonPrimitive)?.contentOrNull ?: "Addon account error")
         }
         return root
     }

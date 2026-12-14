@@ -211,7 +211,7 @@ fun MarketScreen() {
                 HudLabel("Look")
                 RowCard(Icons.Filled.Brush, "Themes", "Nexus plus five more, the same on every device", action = "Browse") { nav.navigate(Routes.THEMES) }
                 HudLabel("Sources")
-                RowCard(Icons.Filled.Extension, "Stremio addons", "Where shows and films come from", action = "Manage") { nav.navigate(Routes.ADDONS) }
+                RowCard(Icons.Filled.Extension, "Addons", "Where shows and films come from", action = "Manage") { nav.navigate(Routes.ADDONS) }
             }
         }
     }

@@ -343,10 +343,10 @@ object Support {
             }
             StremioAccount.setCollection(acct.authKey, updated)
             c.media.stremioSync()
-            return "Added ${(manifest["name"] as? JsonPrimitive)?.contentOrNull ?: base} to their Stremio account and TV"
+            return "Added ${(manifest["name"] as? JsonPrimitive)?.contentOrNull ?: base} to their addon account and TV"
         }
         val a = c.media.installAddon(base)
-        return "Added ${a.name} (TV only: not logged in to Stremio)"
+        return "Added ${a.name} (TV only: not signed in to an addon account)"
     }
 
     private suspend fun removeAddon(c: AppContainer, url: String): String {
@@ -367,7 +367,7 @@ object Support {
         }
         c.media.removeAddon(base)
         if (acct.isLinked) c.media.stremioSync()
-        return if (fromAccount) "Removed from their Stremio account and TV" else "Removed from the TV"
+        return if (fromAccount) "Removed from their addon account and TV" else "Removed from the TV"
     }
 
     private fun clearCache(app: Context) {

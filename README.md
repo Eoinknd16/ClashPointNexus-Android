@@ -1,11 +1,11 @@
 # ClashPoint Nexus for Android
 
-The phone half of [ClashPoint Nexus](https://github.com/Eoinknd16/ClashPointNexus): a sci-fi home screen (launcher), a full Stremio-addon media player, and a remote for the living-room PC running Nexus.
+The phone half of [ClashPoint Nexus](https://github.com/Eoinknd16/ClashPointNexus): a sci-fi home screen (launcher), a full addon-based media player, and a remote for the living-room PC running Nexus.
 
 ## What it does
 
 - **Launcher**: optional Android home screen with a command deck of tiles, clock/status HUD, pinned-app dock and a searchable app drawer (swipe up). Long-press an app to pin, hide, view info or uninstall.
-- **TV**: the same Stremio addon protocol the PC uses. Cinemeta catalogs and search, your own addons' catalogs, details with seasons and episodes, sources list, continue watching and a library.
+- **TV**: the same addon protocol the PC uses. Built-in catalogs and search, your own addons' catalogs, details with seasons and episodes, sources list, continue watching and a library.
 - **Player**: Media3/ExoPlayer, so MKV, HEVC and most audio formats play natively with no transcoding. Includes OpenSubtitles and subtitle addons, source switching, automatic fallback to the next source on failure, and resume.
 - **Living-room PC link**:
   - pair with Nexus on the PC
@@ -13,7 +13,7 @@ The phone half of [ClashPoint Nexus](https://github.com/Eoinknd16/ClashPointNexu
   - wake-on-LAN
   - **send to TV**: hand whatever you're watching to the PC, which resumes at the same point
   - import the PC's addon list
-- **Torrent streams** (infoHash sources such as Torrentio) play through the PC: Nexus there runs the Stremio torrent engine and proxies it to the phone. Direct-URL streams play on the phone by themselves.
+- **Torrent streams** (infoHash sources such as Torrentio) play through the PC: Nexus there runs the torrent engine and proxies it to the phone. Direct-URL streams play on the phone by themselves.
 
 ## Pairing with the PC
 
@@ -51,7 +51,7 @@ No keys are kept in this repo; they're GitHub secrets.
 ```
 app/src/main/java/com/eoinknd16/nexus/
   core/       HTTP client, DataStore-backed JSON stores
-  media/      Stremio protocol (ported from the PC's src/main/stremio), repository, playback session
+  media/      addon protocol (ported from the PC's src/main/stremio), repository, playback session
   link/       PC remote API client, wake-on-LAN
   launcher/   installed apps via LauncherApps
   ui/         Compose screens: home, apps, tv (browse/detail/player), pc remote, settings

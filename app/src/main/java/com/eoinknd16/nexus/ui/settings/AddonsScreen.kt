@@ -92,7 +92,7 @@ fun AddonsScreen() {
 
     NexusBackdrop(intensity = 0.4f) {
         Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
-            ScreenHeader("Addons", "Stremio-compatible")
+            ScreenHeader("Addons", "Community addons")
             LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item { HudLabel("Installed · order = stream priority") }
                 if (installed.isEmpty()) {

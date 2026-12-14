@@ -930,7 +930,7 @@ enum class BoardMode(val label: String) {
     /** Stremio-style if your addons include Cinemeta (e.g. after an import), else Nexus. */
     Auto("Auto"),
     /** Exactly your addons' catalogs, in your addon order, like the Stremio app. */
-    Stremio("Stremio (addons only)"),
+    Stremio("Addons only"),
     /** Your addons' rows plus Nexus' built-in popular / top rated / genre rows. */
     Nexus("Nexus (addons + built-in rows)"),
 }

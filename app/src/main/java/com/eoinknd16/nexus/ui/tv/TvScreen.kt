@@ -267,7 +267,7 @@ fun TvScreen() {
             if (tab == LIVE_TAB) { LiveTvTab(); return@Column }
             if (tab == LIBRARY_TAB) {
                 if (library.isEmpty()) {
-                    EmptyBlock("Library is empty", "Tap Library on any title, or import your Stremio library in Settings.")
+                    EmptyBlock("Library is empty", "Tap Library on any title, or import your library in Settings › Addon account.")
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(tv.posterWidthDp.dp),
@@ -387,8 +387,8 @@ private fun NoAddonsBanner(onClick: () -> Unit) {
         HoloPanel(Modifier.fillMaxWidth(), accent = Nx.Amber) {
             Text("No stream addons yet", style = MaterialTheme.typography.titleMedium, color = Nx.Amber)
             Text(
-                "Browse all you like, but nothing plays until there's a stream addon. Fastest: Settings › Stremio › " +
-                    "sign in to import your whole Stremio setup. Or import from the PC, or add one in Addons.",
+                "Browse all you like, but nothing plays until there's a stream addon. Fastest: Settings › Addon account › " +
+                    "sign in to import your addons. Or import from the PC, or add one in Addons.",
                 style = MaterialTheme.typography.bodyMedium, color = Nx.Muted,
             )
         }
