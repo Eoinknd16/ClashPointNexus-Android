@@ -80,6 +80,9 @@ fun <T> OptionGallery(
     description: (T) -> String? = { null },
     tryOn: (Look, T) -> Look,
     onDismiss: () -> Unit,
+    /** What each card shows; a home screen unless the option is about another screen. */
+    preview: @Composable (T) -> Unit = { HomeMock() },
+    pickLabel: String = "Use this",
     onPick: (T) -> Unit,
 ) {
     val original = remember { LookState.base }
@@ -94,8 +97,9 @@ fun <T> OptionGallery(
     }
     DisposableEffect(Unit) { onDispose { if (!kept) LookState.apply(original) } }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(Color(0xF205050A)).statusBarsPadding().navigationBarsPadding()) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        // The dialog window stops above the navigation buttons; the extra padding keeps the buttons clear of them.
+        Column(Modifier.fillMaxSize().background(Color(0xFA05050A)).statusBarsPadding().navigationBarsPadding().padding(bottom = 12.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
@@ -107,7 +111,7 @@ fun <T> OptionGallery(
                 state = pager,
                 contentPadding = PaddingValues(horizontal = 56.dp),
                 pageSpacing = 14.dp,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = 4.dp),
             ) { page ->
                 val off = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
                 Box(
@@ -119,7 +123,7 @@ fun <T> OptionGallery(
                     val shape = RoundedCornerShape(30.dp)
                     Box(Modifier.aspectRatio(9f / 19f, matchHeightConstraintsFirst = true).clip(shape).border(1.dp, Color.White.copy(alpha = 0.16f), shape)) {
                         // Only the settled card shows the option itself; the others are dimmed neighbours.
-                        HomeMock()
+                        options.getOrNull(page)?.let { preview(it) }
                         if (page != pager.settledPage) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
                     }
                 }
@@ -138,7 +142,7 @@ fun <T> OptionGallery(
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     KitButton("Cancel") { onDismiss() }
-                    KitButton(if (opt == current) "Keep this" else "Use this", primary = true) {
+                    KitButton(if (opt == current) "Keep this" else pickLabel, primary = true) {
                         val pick = opt ?: return@KitButton
                         kept = true
                         LookState.apply(original)
@@ -205,6 +209,7 @@ fun <T> GalleryRow(
     subtitle: String? = null,
     description: (T) -> String? = { null },
     tryOn: (Look, T) -> Look,
+    preview: @Composable (T) -> Unit = { HomeMock() },
     onSelect: (T) -> Unit,
 ) {
     if (!rowVisible(title, subtitle)) return
@@ -223,5 +228,75 @@ fun <T> GalleryRow(
             KitButton("Browse", primary = true) { open = true }
         }
     }
-    if (open) OptionGallery(title, options, selected, label, description, tryOn, onDismiss = { open = false }, onPick = onSelect)
+    if (open) OptionGallery(title, options, selected, label, description, tryOn, onDismiss = { open = false }, preview = preview, onPick = onSelect)
+}
+
+/** A sketch of the Movies & TV screen in one layout, drawn with the live colours, for the gallery. */
+@Composable
+fun TvLayoutMock(layout: com.eoinknd16.nexus.look.TvLayout) {
+    val r = RoundedCornerShape(8.dp)
+    @Composable fun Poster(m: Modifier, i: Int = 0) = Box(
+        m.clip(r).background(
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                listOf(listOf(Nx.Cyan, Nx.Magenta, Nx.Amber, Nx.Lime)[i % 4].copy(alpha = 0.55f), Nx.Panel.copy(alpha = 0.9f)),
+            ),
+        ),
+    )
+    @Composable fun Line(w: Float, h: Int = 8) = Box(Modifier.fillMaxWidth(w).height(h.dp).clip(CircleShape).background(Nx.Text.copy(alpha = 0.8f)))
+    @Composable fun Row4(h: Int = 110) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { repeat(4) { Poster(Modifier.width(70.dp).height(h.dp), it) } }
+    NexusBackdrop {
+        Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spacer(Modifier.height(10.dp))
+            Text("Watch", fontSize = 26.sp, fontWeight = FontWeight.Black, color = Nx.Text)
+            when (layout) {
+                com.eoinknd16.nexus.look.TvLayout.Rows -> repeat(4) { Line(0.35f); Row4() }
+                com.eoinknd16.nexus.look.TvLayout.Hero -> {
+                    Box(Modifier.fillMaxWidth().height(200.dp)) {
+                        Poster(Modifier.fillMaxSize(), 1)
+                        Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) { Line(0.6f, 14); Spacer(Modifier.height(6.dp)); Line(0.3f) }
+                    }
+                    repeat(2) { Line(0.35f); Row4() }
+                }
+                com.eoinknd16.nexus.look.TvLayout.Cinema -> Box(Modifier.fillMaxWidth().weight(1f)) {
+                    Poster(Modifier.fillMaxSize(), 2)
+                    Column(Modifier.align(Alignment.BottomStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Severance", fontSize = 30.sp, fontWeight = FontWeight.Black, color = Color.White)
+                        Line(0.5f); Row4(90)
+                    }
+                }
+                com.eoinknd16.nexus.look.TvLayout.Crate -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    repeat(5) { i -> Poster(Modifier.size(200.dp).graphicsLayer { translationY = (i - 2) * 46f * density; rotationX = 28f; scaleX = 0.8f + i * 0.05f }, i) }
+                }
+                com.eoinknd16.nexus.look.TvLayout.Guide -> repeat(8) { i ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Poster(Modifier.size(40.dp), i)
+                        Box(Modifier.weight(1.4f).height(40.dp).clip(r).background(Nx.Panel))
+                        Box(Modifier.weight(1f).height(40.dp).clip(r).background(Nx.Panel.copy(alpha = 0.6f)))
+                    }
+                }
+                com.eoinknd16.nexus.look.TvLayout.Coverflow -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    listOf(-2, 2, -1, 1, 0).forEach { i ->
+                        Poster(Modifier.width(130.dp).height(195.dp).graphicsLayer {
+                            translationX = i * 70f * density; rotationY = -i * 35f; scaleX = 1f - kotlin.math.abs(i) * 0.12f; scaleY = scaleX
+                        }, i + 2)
+                    }
+                }
+                com.eoinknd16.nexus.look.TvLayout.Magazine -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Poster(Modifier.weight(2f).height(220.dp), 1)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) { Poster(Modifier.fillMaxWidth().height(106.dp), 2); Poster(Modifier.fillMaxWidth().height(106.dp), 3) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { repeat(3) { Poster(Modifier.weight(1f).height(130.dp), it) } }
+                    Line(0.7f, 12); Line(0.5f)
+                }
+                com.eoinknd16.nexus.look.TvLayout.Constellation -> Box(Modifier.fillMaxWidth().weight(1f)) {
+                    listOf(0.1f to 0.1f, 0.55f to 0.05f, 0.3f to 0.3f, 0.7f to 0.35f, 0.15f to 0.55f, 0.5f to 0.6f, 0.75f to 0.75f, 0.25f to 0.82f).forEachIndexed { i, (x, y) ->
+                        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                            Poster(Modifier.padding(start = maxWidth * x, top = maxHeight * y).size(if (i % 3 == 0) 76.dp else 54.dp).clip(CircleShape), i)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
