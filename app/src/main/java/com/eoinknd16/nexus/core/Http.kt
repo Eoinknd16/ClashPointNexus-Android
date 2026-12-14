@@ -62,7 +62,10 @@ object Http {
         timeoutMs: Long = 10_000,
     ): String = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }.build()
-        client.newBuilder().callTimeout(timeoutMs, TimeUnit.MILLISECONDS).build()
+        client.newBuilder().callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            // Requests that wait on the server (support check-ins hold up to 25s) must not trip the
+            // 15s "no data" limit first: allow silence for as long as the whole call may take.
+            .readTimeout(maxOf(15_000L, timeoutMs), TimeUnit.MILLISECONDS).build()
             .newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw HttpException(response.code, "HTTP ${response.code}")
                 response.body?.string() ?: ""
@@ -80,7 +83,10 @@ object Http {
             .post(body.toRequestBody(JSON_MEDIA))
             .apply { headers.forEach { (k, v) -> header(k, v) } }
             .build()
-        client.newBuilder().callTimeout(timeoutMs, TimeUnit.MILLISECONDS).build()
+        client.newBuilder().callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            // Requests that wait on the server (support check-ins hold up to 25s) must not trip the
+            // 15s "no data" limit first: allow silence for as long as the whole call may take.
+            .readTimeout(maxOf(15_000L, timeoutMs), TimeUnit.MILLISECONDS).build()
             .newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw HttpException(response.code, "HTTP ${response.code}")
                 response.body?.string() ?: ""
