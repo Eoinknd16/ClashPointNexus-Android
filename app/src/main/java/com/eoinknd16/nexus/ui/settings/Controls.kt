@@ -54,8 +54,8 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingLabel(title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
     Column(modifier) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = Nx.Text)
-        if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Nx.Muted)
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Nx.Text)
+        if (!subtitle.isNullOrBlank()) Text(subtitle, fontSize = 12.sp, lineHeight = 16.sp, color = Nx.Muted)
     }
 }
 
@@ -67,12 +67,13 @@ fun ToggleRow(title: String, checked: Boolean, subtitle: String? = null, onChang
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SettingLabel(title, subtitle, Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
         Switch(
             checked = checked,
             onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Nx.Void, checkedTrackColor = Nx.Cyan,
-                uncheckedThumbColor = Nx.Muted, uncheckedTrackColor = Nx.Deep, uncheckedBorderColor = Nx.CyanDim,
+                checkedThumbColor = Color.White, checkedTrackColor = Nx.Cyan, checkedBorderColor = Color.Transparent,
+                uncheckedThumbColor = Color.White.copy(alpha = 0.7f), uncheckedTrackColor = Color.White.copy(alpha = 0.12f), uncheckedBorderColor = Color.Transparent,
             ),
         )
     }
@@ -104,7 +105,7 @@ fun SliderRow(
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = Nx.Text, modifier = Modifier.weight(1f))
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Nx.Text, modifier = Modifier.weight(1f))
             if (typing) {
                 // Type an exact value (in the slider's own units).
                 var text by remember { mutableStateOf(trimNumber(local)) }
@@ -129,8 +130,8 @@ fun SliderRow(
                 )
             } else {
                 Text(
-                    format(local), style = MaterialTheme.typography.labelMedium, color = Nx.Cyan,
-                    modifier = Modifier.nexusPress({ typing = true }).padding(horizontal = 6.dp, vertical = 4.dp),
+                    format(local), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Nx.Text,
+                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).nexusPress({ typing = true }).padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
         }
@@ -142,7 +143,7 @@ fun SliderRow(
                 onValueChangeFinished = { onChange(local) },
                 valueRange = range,
                 steps = steps,
-                colors = SliderDefaults.colors(thumbColor = Nx.Cyan, activeTrackColor = Nx.Cyan, inactiveTrackColor = Nx.CyanDim),
+                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Nx.Cyan, inactiveTrackColor = Color.White.copy(alpha = 0.12f), activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
                 modifier = Modifier.weight(1f),
             )
             NudgeButton("+") { commit(local + nudge) }
@@ -153,7 +154,7 @@ fun SliderRow(
 @Composable
 private fun NudgeButton(symbol: String, onClick: () -> Unit) {
     Box(Modifier.size(36.dp).nexusPress(onClick), contentAlignment = Alignment.Center) {
-        Text(symbol, style = MaterialTheme.typography.titleLarge, color = Nx.Cyan)
+        Text(symbol, fontSize = 20.sp, color = Nx.Muted)
     }
 }
 
@@ -181,8 +182,8 @@ fun <T> ChoiceRow(
     if (!rowVisible(title, subtitle)) return
     val segmented = preview == null && group == null && options.size <= 4 && options.all { label(it).length <= 12 }
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = Nx.Text)
-        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Nx.Muted)
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Nx.Text)
+        if (subtitle != null) Text(subtitle, fontSize = 12.sp, lineHeight = 16.sp, color = Nx.Muted)
         Spacer(Modifier.height(8.dp))
         if (segmented) Segmented(options, selected, label, onSelect) else Picker(options, selected, label, preview, group, onSelect)
     }
@@ -190,19 +191,16 @@ fun <T> ChoiceRow(
 
 @Composable
 private fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
-    val shape = nexusShape(0.5f)
-    Row(Modifier.fillMaxWidth().clip(shape).border(1.dp, Nx.CyanDim, shape)) {
-        options.forEachIndexed { i, o ->
+    Row(Modifier.fillMaxWidth().clip(CircleShape).background(Color.White.copy(alpha = 0.07f)).padding(4.dp)) {
+        options.forEach { o ->
             val on = o == selected
             Box(
-                Modifier.weight(1f).nexusPress({ onSelect(o) })
-                    .background(if (on) Nx.Cyan else Color.Transparent)
-                    .padding(vertical = 10.dp),
+                Modifier.weight(1f).clip(CircleShape).background(if (on) Color.White else Color.Transparent)
+                    .nexusPress({ onSelect(o) }).padding(vertical = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(hud(label(o)), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = if (on) Nx.Void else Nx.Cyan, maxLines = 1)
+                Text(label(o), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (on) Color(0xFF0B0B10) else Nx.Text.copy(alpha = 0.75f), maxLines = 1)
             }
-            if (i < options.lastIndex) Box(Modifier.width(1.dp).height(38.dp).background(Nx.CyanDim))
         }
     }
 }
@@ -210,10 +208,10 @@ private fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, o
 @Composable
 private fun <T> Picker(options: List<T>, selected: T, label: (T) -> String, preview: (@Composable (T) -> Unit)?, group: ((T) -> String)?, onSelect: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val shape = nexusShape(0.5f)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
     Box {
         Row(
-            Modifier.fillMaxWidth().nexusPress({ open = true }).clip(shape).background(Nx.Deep).border(1.dp, Nx.CyanDim, shape)
+            Modifier.fillMaxWidth().nexusPress({ open = true }).clip(shape).background(Color.White.copy(alpha = 0.06f)).border(1.dp, Color.White.copy(alpha = 0.08f), shape)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -222,12 +220,13 @@ private fun <T> Picker(options: List<T>, selected: T, label: (T) -> String, prev
                 Spacer(Modifier.width(12.dp))
             }
             Text(label(selected), style = MaterialTheme.typography.bodyLarge, color = Nx.Text, modifier = Modifier.weight(1f), maxLines = 1)
-            Text("▾", style = MaterialTheme.typography.titleMedium, color = Nx.Cyan)
+            Text("▾", style = MaterialTheme.typography.titleMedium, color = Nx.Muted)
         }
         androidx.compose.material3.DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
-            containerColor = Nx.PanelSolid,
+            containerColor = Color(0xFF17171E),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
             modifier = Modifier.heightIn(max = 420.dp),
         ) {
             val ordered = if (group == null) options else options.groupBy(group).values.flatten()
@@ -238,7 +237,7 @@ private fun <T> Picker(options: List<T>, selected: T, label: (T) -> String, prev
                 if (g != null && g != lastGroup) {
                     lastGroup = g
                     Text(
-                        hud(g), style = MaterialTheme.typography.labelSmall, color = Nx.Muted,
+                        g.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp, color = Nx.Muted,
                         modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
                     )
                 }
@@ -264,19 +263,7 @@ private fun <T> Picker(options: List<T>, selected: T, label: (T) -> String, prev
 }
 
 @Composable
-fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = nexusShape(0.45f)
-    Text(
-        hud(text),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold,
-        color = if (selected) Nx.Void else Nx.Cyan,
-        modifier = Modifier.nexusPress(onClick).clip(shape)
-            .background(if (selected) Nx.Cyan else Nx.Cyan.copy(alpha = 0.08f))
-            .border(1.dp, Nx.CyanDim, shape)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    )
-}
+fun Chip(text: String, selected: Boolean, onClick: () -> Unit) = com.eoinknd16.nexus.ui.KitChip(text, selected, onClick)
 
 @Composable
 fun TextRow(
@@ -290,11 +277,11 @@ fun TextRow(
     if (!rowVisible(title)) return
     // Edits locally; commits on every change but debounced by the caller's store.
     var text by remember(value) { mutableStateOf(value) }
-    val shape = nexusShape(0.5f)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Text(hud(title), style = MaterialTheme.typography.labelSmall, color = Nx.Muted)
-        Spacer(Modifier.height(4.dp))
-        Box(Modifier.fillMaxWidth().background(Nx.Deep, shape).border(1.dp, Nx.CyanDim, shape).padding(12.dp)) {
+        Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Nx.Muted)
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.06f), shape).border(1.dp, Color.White.copy(alpha = 0.08f), shape).padding(14.dp)) {
             if (text.isEmpty()) Text(placeholder, color = Nx.Muted, style = MaterialTheme.typography.bodyMedium)
             BasicTextField(
                 value = text,
@@ -428,34 +415,35 @@ fun Section(
         SectionMode.Index -> {
             val open = LocalOpenSection.current
             if (heading != null) {
-                Spacer(Modifier.height(14.dp))
-                Text(hud(heading), style = MaterialTheme.typography.labelSmall, color = Nx.Muted, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+                Spacer(Modifier.height(18.dp))
+                Box(Modifier.padding(start = 4.dp, bottom = 4.dp)) { com.eoinknd16.nexus.ui.KitSection(heading) }
             }
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 3.dp).heightIn(min = 64.dp).nexusPress({ open(title) })
-                    .clip(nexusShape(0.5f)).background(Nx.Cyan.copy(alpha = 0.06f)).padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().padding(vertical = 3.dp).heightIn(min = 62.dp).clip(shape)
+                    .background(com.eoinknd16.nexus.ui.Kit.Surface).border(1.dp, com.eoinknd16.nexus.ui.Kit.Line, shape)
+                    .nexusPress({ open(title) }).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (icon != null) {
-                    Box(Modifier.size(40.dp).clip(nexusShape(0.45f)).background(Nx.Cyan.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                        androidx.compose.material3.Icon(icon, null, tint = Nx.Cyan)
+                    Box(Modifier.size(38.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(Nx.Cyan.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.Icon(icon, null, tint = Nx.Cyan, modifier = Modifier.size(20.dp))
                     }
-                    Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(12.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, color = Nx.Text)
-                    if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Nx.Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Nx.Text)
+                    if (!subtitle.isNullOrBlank()) Text(subtitle, fontSize = 12.sp, color = Nx.Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
-                Text("›", style = MaterialTheme.typography.headlineSmall, color = Nx.Cyan)
+                Text("›", fontSize = 20.sp, color = Nx.Muted)
             }
         }
         is SectionMode.Open -> if (mode.title == title) {
-            Column(Modifier.fillMaxWidth()) {
-                content()
-                if (onReset != null) {
-                    Spacer(Modifier.height(16.dp))
-                    com.eoinknd16.nexus.ui.fx.NexusButton("Reset ${title.lowercase()} to default", accent = Nx.Muted, onClick = onReset)
-                }
+            // One glass card holding the section's settings, like the mockups.
+            com.eoinknd16.nexus.ui.KitCard(padding = 16) { content() }
+            if (onReset != null) {
+                Spacer(Modifier.height(12.dp))
+                com.eoinknd16.nexus.ui.KitButton("Reset ${title.lowercase()} to default") { onReset() }
             }
         }
         is SectionMode.Search -> {
@@ -469,8 +457,8 @@ fun Section(
                     Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp).nexusPress({ open(title) }),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(hud(title), style = MaterialTheme.typography.labelLarge, color = Nx.Cyan, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Text(hud("Open ›"), style = MaterialTheme.typography.labelSmall, color = Nx.Muted)
+                    Text(title, fontSize = 17.sp, color = Nx.Text, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                    Text("Open ›", fontSize = 13.sp, color = Nx.Muted)
                 }
             }
             androidx.compose.runtime.CompositionLocalProvider(

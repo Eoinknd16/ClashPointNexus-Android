@@ -1,5 +1,8 @@
 package com.eoinknd16.nexus.ui.settings
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,5 +53,5 @@ fun rowVisible(title: String, subtitle: String? = null): Boolean {
 @Composable
 fun Hint(text: String) {
     if (LocalRowQuery.current.isNotBlank()) return
-    Text(text, style = MaterialTheme.typography.labelSmall, color = Nx.Muted)
+    Text(text, fontSize = 12.sp, lineHeight = 17.sp, color = Nx.Muted, modifier = androidx.compose.ui.Modifier.padding(vertical = 2.dp))
 }

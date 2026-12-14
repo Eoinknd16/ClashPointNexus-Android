@@ -87,13 +87,13 @@ object Routes {
 
 /** Top bar for every inner screen: back chevron + HUD-style title. */
 @Composable
-fun ScreenHeader(title: String, subtitle: String? = null, actions: @Composable () -> Unit = {}) {
+fun ScreenHeader(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
     // The rebuilt look: a round back button and the page's actions on one line, then a big title.
     val nav = LocalNav.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            KitIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back") { goBack(nav, ctx) }
+            KitIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back") { if (onBack != null) onBack() else goBack(nav, ctx) }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
         }

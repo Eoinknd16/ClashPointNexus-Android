@@ -40,6 +40,10 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.PlayCircle
@@ -71,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.eoinknd16.nexus.core.Http
@@ -137,34 +142,20 @@ fun CustomizeScreen(initialSection: String? = null, initialQuery: String = "") {
 
     NexusBackdrop(intensity = 0.5f) {
         Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
-            var showPreview by rememberSaveable { mutableStateOf(true) }
-            ScreenHeader(openSection ?: "Settings", if (openSection == null) "Nexus ${com.eoinknd16.nexus.BuildConfig.VERSION_NAME} · everything in one place" else "Changes apply as you go") {
-                if (canUndo) {
-                    Text(
-                        hud("Undo"), style = MaterialTheme.typography.labelMedium, color = Nx.Amber,
-                        modifier = Modifier.nexusPress({ c.undoLook() }).padding(8.dp),
-                    )
-                }
-                Text(
-                    hud("Setups"), style = MaterialTheme.typography.labelSmall, color = Nx.Lime,
-                    modifier = Modifier.nexusPress({ nav.navigate(Routes.SETUPS) }).padding(8.dp),
-                )
-                Text(
-                    hud(if (showPreview) "Hide preview" else "Preview"),
-                    style = MaterialTheme.typography.labelSmall, color = Nx.Cyan,
-                    modifier = Modifier.nexusPress({ showPreview = !showPreview }).padding(8.dp),
-                )
+            var showPreview by rememberSaveable { mutableStateOf(false) }
+            ScreenHeader(
+                openSection ?: "Settings",
+                if (openSection == null) "Nexus ${com.eoinknd16.nexus.BuildConfig.VERSION_NAME}" else null,
+                // Back steps out of a section first, then leaves.
+                onBack = if (openSection != null || query.isNotEmpty()) ({ if (query.isNotEmpty()) query = "" else openSection = null }) else null,
+            ) {
+                if (canUndo) com.eoinknd16.nexus.ui.KitIconButton(Icons.AutoMirrored.Filled.Undo, "Undo") { c.undoLook() }
+                com.eoinknd16.nexus.ui.KitIconButton(Icons.Filled.Bookmarks, "Setups") { nav.navigate(Routes.SETUPS) }
+                com.eoinknd16.nexus.ui.KitIconButton(if (showPreview) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, if (showPreview) "Hide preview" else "Preview", accent = showPreview) { showPreview = !showPreview }
             }
             // Pinned above the options so it stays in view while you scroll and tweak.
             if (showPreview) LookPreview(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-            if (openSection == null) {
-                SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            } else {
-                Text(
-                    hud("‹ All settings"), style = MaterialTheme.typography.labelLarge, color = Nx.Cyan,
-                    modifier = Modifier.padding(horizontal = 12.dp).nexusPress({ openSection = null }).padding(8.dp),
-                )
-            }
+            if (openSection == null) SearchField(query, { query = it }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalSectionMode provides mode,
                 LocalOpenSection provides { t -> query = ""; openSection = t },
@@ -175,14 +166,14 @@ fun CustomizeScreen(initialSection: String? = null, initialQuery: String = "") {
                 // The things people reach for most, one tap each.
                 val tvFlavour = com.eoinknd16.nexus.BuildConfig.FLAVOR == "tv"
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickTile("Themes", Icons.Filled.Edit, Nx.Magenta, Modifier.weight(1f)) { nav.navigate(Routes.THEMES) }
-                    if (!tvFlavour) QuickTile("Edit home", Icons.Filled.Edit, Nx.Amber, Modifier.weight(1f)) {
+                    QuickTile("Themes", Icons.Filled.PaletteIcon, Nx.Magenta, Modifier.weight(1f)) { nav.navigate(Routes.THEMES) }
+                    if (!tvFlavour) QuickTile("Edit home", Icons.Filled.Dashboard, Nx.Amber, Modifier.weight(1f)) {
                         c.homeEditRequest.value = true
                         // Settings may be running as its own card in Recents: then bring the home screen up.
                         if (!nav.popBackStack(Routes.HOME, inclusive = false)) context.startActivity(android.content.Intent(context, com.eoinknd16.nexus.MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
-                    if (!tvFlavour) QuickTile("Remote", Icons.Filled.Edit, Nx.Cyan, Modifier.weight(1f)) { nav.navigate(Routes.TV_REMOTE) }
-                    QuickTile("Addons", Icons.Filled.Edit, Nx.Lime, Modifier.weight(1f)) { nav.navigate(Routes.ADDONS) }
+                    if (!tvFlavour) QuickTile("Remote", Icons.Filled.SettingsRemote, Nx.Cyan, Modifier.weight(1f)) { nav.navigate(Routes.TV_REMOTE) }
+                    QuickTile("Addons", Icons.Filled.Extension, Nx.Lime, Modifier.weight(1f)) { nav.navigate(Routes.ADDONS) }
                 }
                 }
 
@@ -487,16 +478,16 @@ fun CustomizeScreen(initialSection: String? = null, initialQuery: String = "") {
 
 @Composable
 private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
-    val shape = com.eoinknd16.nexus.ui.fx.nexusShape(0.5f)
+    val shape = CircleShape
     Row(
-        modifier.fillMaxWidth().clip(shape).background(Nx.Deep).border(1.dp, if (query.isEmpty()) Nx.CyanDim else Nx.Cyan, shape)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier.fillMaxWidth().height(48.dp).clip(shape).background(com.eoinknd16.nexus.ui.Kit.Surface)
+            .border(1.dp, if (query.isEmpty()) com.eoinknd16.nexus.ui.Kit.Line else Nx.Cyan, shape).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Search, null, tint = Nx.Cyan)
+        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Search, null, tint = Nx.Muted, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text("Search settings (e.g. blur, corners, subtitles)", color = Nx.Muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+            if (query.isEmpty()) Text("Search settings", color = Nx.Muted, fontSize = 15.sp, maxLines = 1)
             androidx.compose.foundation.text.BasicTextField(
                 value = query, onValueChange = onChange, singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(color = Nx.Text, fontSize = 15.sp),
@@ -723,12 +714,15 @@ private fun GestureRow(title: String, binding: com.eoinknd16.nexus.look.GestureB
 
 @Composable
 private fun QuickTile(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, accent: androidx.compose.ui.graphics.Color, modifier: Modifier, onClick: () -> Unit) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
     Column(
-        modifier.clip(com.eoinknd16.nexus.ui.fx.nexusShape(0.5f)).background(accent.copy(alpha = 0.12f)).nexusPress(onClick).padding(vertical = 14.dp),
+        modifier.clip(shape).background(com.eoinknd16.nexus.ui.Kit.Surface).border(1.dp, com.eoinknd16.nexus.ui.Kit.Line, shape).nexusPress(onClick).padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        androidx.compose.material3.Icon(icon, null, tint = accent)
+        Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(accent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(icon, null, tint = accent, modifier = Modifier.size(20.dp))
+        }
         Spacer(Modifier.height(6.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = Nx.Text, maxLines = 1)
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Nx.Text, maxLines = 1)
     }
 }
