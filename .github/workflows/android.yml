@@ -1,10 +1,11 @@
 name: Android build
 
 # Every push builds a debug APK (uploaded as a workflow artifact) so compile
-# errors show up immediately. Every push to main also builds a release APK
-# and publishes it as a GitHub Release (v0.2.<run number>), so the newest
-# build is always one tap away on the Releases page, phone browser included.
-# Pushing your own v* tag does the same with that exact version.
+# errors show up immediately. Every push to main also builds a release APK and
+# publishes it as a BETA (a GitHub pre-release, v0.2.<run number>): only phones
+# on the Beta channel get it. Run "Promote to stable" (Actions tab) to make a
+# tested beta the stable release that everyone else, and the website, gets.
+# Pushing your own v* tag publishes that exact version straight to stable.
 on:
   push:
     branches: ['**']
@@ -65,7 +66,8 @@ jobs:
           name: Nexus ${{ steps.ver.outputs.tag }}
           files: nexus-${{ steps.ver.outputs.tag }}.apk
           generate_release_notes: true
-          make_latest: true
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+          make_latest: ${{ startsWith(github.ref, 'refs/tags/v') }}
 
       # Fire TV build, uploaded after the phone APK so older phone updaters
       # (which take the first .apk) keep getting the phone one.

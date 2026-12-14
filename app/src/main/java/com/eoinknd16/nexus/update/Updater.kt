@@ -38,7 +38,8 @@ sealed interface UpdateState {
 
 /**
  * Self-updates from this repo's GitHub Releases: every push to main publishes
- * vX.Y.<build> with the APK attached, signed with the same key every time, so
+ * vX.Y.<build> as a beta (pre-release); "Promote to stable" on GitHub makes one the stable
+ * release. Each is the APK signed with the same key every time, so
  * Android installs it straight over the current app and nothing is lost.
  *
  * Check -> download the APK -> hand it to Android's PackageInstaller, which
@@ -58,30 +59,48 @@ class Updater(private val context: Context) {
         if (System.currentTimeMillis() - prefs.getLong("lastCheck", 0) > every) check()
     }
 
+    /**
+     * "stable" (default): only releases promoted to stable, which GitHub marks as latest.
+     * "beta": every build, including ones not yet promoted (GitHub pre-releases).
+     */
+    var channel: String
+        get() = prefs.getString("channel", "stable") ?: "stable"
+        set(v) { prefs.edit().putString("channel", if (v == "beta") "beta" else "stable").putLong("lastCheck", 0).apply() }
+    val isBeta: Boolean get() = channel == "beta"
+
+    private fun assetOf(root: JsonObject): JsonObject? =
+        (root["assets"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.firstOrNull {
+            val name = (it["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            // The release carries the phone APK and the Fire TV one (…-tv.apk).
+            if (BuildConfig.FLAVOR == "tv") name.endsWith("-tv.apk") else name.endsWith(".apk") && !name.endsWith("-tv.apk")
+        }
+
+    private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
+    // "v0.2.130" (phone repo) or "firetv-v0.2.130" (NexusTV repo).
+    private fun versionOf(root: JsonObject) = root.str("tag_name")?.substringAfterLast("v")
+
     suspend fun check(): UpdateState {
         _state.value = UpdateState.Checking
+        val headers = mapOf("Accept" to "application/vnd.github+json", "User-Agent" to "Nexus-Android")
         val result = runCatching {
-            val raw = Http.getText(
-                "https://api.github.com/repos/$REPO/releases/latest",
-                mapOf("Accept" to "application/vnd.github+json", "User-Agent" to "Nexus-Android"),
-                timeoutMs = 12_000,
-            )
-            val root = Http.json.parseToJsonElement(raw).jsonObject
-            val tag = (root["tag_name"] as? JsonPrimitive)?.contentOrNull ?: error("No release found")
-            // "v0.2.130" (phone repo) or "firetv-v0.2.130" (NexusTV repo).
-            val version = tag.substringAfterLast("v")
-            val asset = (root["assets"] as? JsonArray)?.mapNotNull { it as? JsonObject }
-                ?.firstOrNull {
-                    val name = (it["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-                    // The release carries the phone APK and the Fire TV one (…-tv.apk).
-                    if (com.eoinknd16.nexus.BuildConfig.FLAVOR == "tv") name.endsWith("-tv.apk") else name.endsWith(".apk") && !name.endsWith("-tv.apk")
-                }
-                ?: error("Release $tag has no APK")
-            val url = (asset["browser_download_url"] as? JsonPrimitive)?.contentOrNull ?: error("No download link")
-            val size = (asset["size"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L
-            val notes = (root["body"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            val release: JsonObject = if (isBeta) {
+                // Newest build of all, beta or stable.
+                val raw = Http.getText("https://api.github.com/repos/$REPO/releases?per_page=20", headers, timeoutMs = 12_000)
+                val all = (Http.json.parseToJsonElement(raw) as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+                    .filter { (it["draft"] as? JsonPrimitive)?.contentOrNull != "true" && versionOf(it) != null && assetOf(it) != null }
+                all.reduceOrNull { a, b -> if (isNewer(versionOf(b)!!, versionOf(a)!!)) b else a } ?: error("No release found")
+            } else {
+                Http.json.parseToJsonElement(Http.getText("https://api.github.com/repos/$REPO/releases/latest", headers, timeoutMs = 12_000)).jsonObject
+            }
+            val tag = release.str("tag_name") ?: error("No release found")
+            val version = versionOf(release)!!
+            val asset = assetOf(release) ?: error("Release $tag has no APK")
+            val url = asset.str("browser_download_url") ?: error("No download link")
+            val size = asset.str("size")?.toLongOrNull() ?: 0L
+            val beta = (release["prerelease"] as? JsonPrimitive)?.contentOrNull == "true"
+            val notes = (if (beta) "Beta build: not yet promoted to stable.\n\n" else "") + release.str("body").orEmpty()
             prefs.edit().putLong("lastCheck", System.currentTimeMillis()).apply()
-            if (isNewer(version, currentVersion)) UpdateState.Available(version, notes, url, size) else UpdateState.UpToDate(currentVersion)
+            if (isNewer(version, currentVersion)) UpdateState.Available(version + if (beta) " (beta)" else "", notes, url, size) else UpdateState.UpToDate(currentVersion)
         }.getOrElse { e ->
             UpdateState.Failed(if (e is HttpException && e.code == 403) "GitHub rate limit, try again later" else e.message ?: "Update check failed")
         }

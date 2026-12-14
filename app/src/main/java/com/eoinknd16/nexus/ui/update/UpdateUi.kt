@@ -79,7 +79,22 @@ fun UpdateSection() {
             "Updates come from GitHub and install over this version, so your setup stays put. Checks every few hours by itself.",
             style = MaterialTheme.typography.bodyMedium, color = Nx.Muted,
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(14.dp))
+        // Which updates to get: stable releases only, or every beta build too.
+        var beta by remember { mutableStateOf(c.updater.isBeta) }
+        val scope = rememberCoroutineScope()
+        Text("Update channel", style = MaterialTheme.typography.titleSmall, color = Nx.Text)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.eoinknd16.nexus.ui.KitChip("Stable", !beta) { if (beta) { beta = false; c.updater.channel = "stable"; scope.launch { c.updater.check() } } }
+            com.eoinknd16.nexus.ui.KitChip("Beta", beta) { if (!beta) { beta = true; c.updater.channel = "beta"; scope.launch { c.updater.check() } } }
+        }
+        Text(
+            if (beta) "You get every new build as soon as it's made. Newer features, more chance of bugs."
+            else "You only get versions that were tested on the beta first. Switching back from beta keeps your current version until stable catches up.",
+            style = MaterialTheme.typography.bodySmall, color = Nx.Muted, modifier = Modifier.padding(top = 6.dp),
+        )
+        Spacer(Modifier.height(14.dp))
         UpdateBody(state, compact = false, onLater = null)
     }
 }
