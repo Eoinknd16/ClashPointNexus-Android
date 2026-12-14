@@ -870,6 +870,8 @@ data class HomeLayout(
     val blockSizes: Map<String, BlockSize> = emptyMap(),
     /** Per-block look (background, corners, border, glow...), by block id. */
     val blockStyles: Map<String, BlockStyle> = emptyMap(),
+    /** Ready-made design for the main page ("blocks" = your own blocks; see HomeDesign). */
+    val design: String = "blocks",
 ) {
     companion object {
         fun defaultTiles(): List<TileConfig> = listOf(
