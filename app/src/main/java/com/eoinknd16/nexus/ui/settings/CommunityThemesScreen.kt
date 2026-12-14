@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.RoundedCorner
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -365,6 +366,7 @@ fun CommunityThemesScreen() {
                             com.eoinknd16.nexus.ui.KitSection("Pieces")
                             Text("Just one part of the look. Swipe through each on a preview, then keep the one you like.", color = Nx.Muted, fontSize = 12.sp)
                             com.eoinknd16.nexus.ui.KitGroup {
+                                com.eoinknd16.nexus.ui.KitRow("Home layouts", com.eoinknd16.nexus.ui.home.HomeDesign.of(b.home.design).label, Icons.Filled.Dashboard, value = "${com.eoinknd16.nexus.ui.home.HomeDesign.entries.size}") { gallery = "homes" }
                                 com.eoinknd16.nexus.ui.KitRow("Looks", b.presetName, Icons.Filled.AutoAwesome, value = "${com.eoinknd16.nexus.look.Presets.all.size}") { gallery = "presets" }
                                 com.eoinknd16.nexus.ui.KitRow("Backgrounds", b.backdrop.style.label, Icons.Filled.Wallpaper, value = "${com.eoinknd16.nexus.look.BackdropStyle.entries.size}") { gallery = "backdrop" }
                                 com.eoinknd16.nexus.ui.KitRow("Panels & borders", b.shape.borderStyle.label, Icons.Filled.CropSquare, value = "${com.eoinknd16.nexus.look.BorderStyle.entries.size}") { gallery = "border" }
@@ -396,6 +398,14 @@ fun CommunityThemesScreen() {
                 tryOn = { l, t -> CommunityThemes.install(l, CommunityThemes.tuned(t, CommunityThemes.picks(context, t.folder)), CommunityThemes.Where.Everywhere) },
                 onDismiss = close, pickLabel = "Choose…",
             ) { t -> picking = t }
+        }
+        "homes" -> {
+            val all = com.eoinknd16.nexus.ui.home.HomeDesign.entries
+            OptionGallery(
+                "Home layouts", all, com.eoinknd16.nexus.ui.home.HomeDesign.of(b.home.design), { it.label }, { it.blurb },
+                tryOn = { l, v -> l.copy(home = l.home.copy(design = v.id)) }, onDismiss = close,
+                preview = { com.eoinknd16.nexus.ui.home.DesignPreview(it) },
+            ) { v -> edit("Home layout: ${v.label}") { it.copy(home = it.home.copy(design = v.id)) } }
         }
         "presets" -> {
             val all = com.eoinknd16.nexus.look.Presets.all

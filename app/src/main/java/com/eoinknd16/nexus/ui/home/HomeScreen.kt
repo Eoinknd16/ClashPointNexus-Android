@@ -313,7 +313,18 @@ fun HomeScreen() {
                 )
             }
             Box(Modifier.weight(1f).onGloballyPositioned { pageTopY = it.positionInRoot().y; pageH = it.size.height }) {
-            val pageBody: @Composable (String?) -> Unit = { pageId ->
+            val design = HomeDesign.of(home.design)
+            val designData = if (design != HomeDesign.Blocks) rememberDesignData() else null
+            val pageBody: @Composable (String?) -> Unit = pageBody@{ pageId ->
+            // A ready-made design fills the main page; extra pages stay as your blocks.
+            if (pageId == null && designData != null) {
+                Box(Modifier.fillMaxSize().padding(bottom = trayDp)) {
+                    androidx.compose.runtime.CompositionLocalProvider(com.eoinknd16.nexus.ui.fx.LocalClassicPanels provides false) {
+                        DesignedHome(design, designData)
+                    }
+                }
+                return@pageBody
+            }
             val pageBlocks = home.pages.firstOrNull { it.id == pageId }?.blocks ?: home.blocks
             val visibleBlocks = pageBlocks.filter { it.visible || editMode }
             val topBlocks = visibleBlocks.filter { it.pin == BlockPin.Top }
