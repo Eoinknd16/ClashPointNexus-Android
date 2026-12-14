@@ -1,5 +1,7 @@
 package com.eoinknd16.nexus.ui.apps
 
+import com.eoinknd16.nexus.ui.kitShape
+
 import androidx.compose.foundation.rememberScrollState
 
 import androidx.compose.foundation.horizontalScroll
@@ -337,9 +339,9 @@ private fun SearchField(value: String, onChange: (String) -> Unit, focus: FocusR
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(nexusShape(0.71f))
+            .clip(kitShape(0.71f))
             .background(Nx.Panel)
-            .border(1.dp, Nx.CyanDim, nexusShape(0.71f))
+            .border(1.dp, Nx.CyanDim, kitShape(0.71f))
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

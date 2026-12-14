@@ -1,5 +1,7 @@
 package com.eoinknd16.nexus.ui.spotify
 
+import com.eoinknd16.nexus.ui.kitShape
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -239,7 +241,7 @@ private fun TopBar(
 @Composable
 private fun RoundIcon(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit, filled: Boolean = false, fill: Color = Nx.Cyan) {
     Box(
-        Modifier.size(40.dp).nexusPress(onClick).clip(nexusShape(0.57f)).background(if (filled) fill else Nx.Cyan.copy(alpha = 0.08f)),
+        Modifier.size(40.dp).nexusPress(onClick).clip(kitShape(0.57f)).background(if (filled) fill else Nx.Cyan.copy(alpha = 0.08f)),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = tint) }
 }
@@ -361,7 +363,7 @@ private fun LazyListScope.collections(cols: List<SpCollection>?, look: SpotifyLo
         }
         else -> items(cols, key = { "row-" + it.uri }) { p ->
             Row(Modifier.fillMaxWidth().nexusPress({ open(p) }).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                AsyncImage(p.art, p.name, contentScale = ContentScale.Crop, modifier = Modifier.size(56.dp).clip(nexusShape(0.4f)).background(Nx.Deep))
+                AsyncImage(p.art, p.name, contentScale = ContentScale.Crop, modifier = Modifier.size(56.dp).clip(kitShape(0.4f)).background(Nx.Deep))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(p.name, color = Nx.Text, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -384,9 +386,9 @@ private fun MiniPlayer(sp: Spotify, p: SpPlayer, onOpen: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(p.playing, p.at) { while (p.playing) { now = System.currentTimeMillis(); delay(1000) } }
     val frac = if (t.durationMs > 0) p.livePosition(now).toFloat() / t.durationMs else 0f
-    Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().clip(nexusShape(0.6f)).background(Nx.PanelSolid).border(1.dp, tint.copy(alpha = 0.35f), nexusShape(0.6f))) {
+    Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().clip(kitShape(0.6f)).background(Nx.PanelSolid).border(1.dp, tint.copy(alpha = 0.35f), kitShape(0.6f))) {
         Row(Modifier.fillMaxWidth().nexusPress(onOpen).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(t.art, null, contentScale = ContentScale.Crop, modifier = Modifier.size(46.dp).clip(nexusShape(0.35f)).background(Nx.Deep))
+            AsyncImage(t.art, null, contentScale = ContentScale.Crop, modifier = Modifier.size(46.dp).clip(kitShape(0.35f)).background(Nx.Deep))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(t.name, color = Nx.Text, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -406,11 +408,11 @@ private fun NowCard(sp: Spotify, p: SpPlayer, onOpen: () -> Unit) {
     val t = p.track ?: return
     val tint = LocalSpTint.current
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(nexusShape()).background(Nx.Panel.copy(alpha = 0.7f)).border(1.dp, tint.copy(alpha = 0.35f), nexusShape())
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(kitShape()).background(Nx.Panel.copy(alpha = 0.7f)).border(1.dp, tint.copy(alpha = 0.35f), kitShape())
             .nexusPress(onOpen).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(t.art, null, contentScale = ContentScale.Crop, modifier = Modifier.size(72.dp).clip(nexusShape(0.5f)).background(Nx.Deep))
+        AsyncImage(t.art, null, contentScale = ContentScale.Crop, modifier = Modifier.size(72.dp).clip(kitShape(0.5f)).background(Nx.Deep))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(hud("Now playing"), color = tint, style = MaterialTheme.typography.labelSmall)
@@ -490,7 +492,7 @@ private fun PlayerView(sp: Spotify, player: SpPlayer?, look: SpotifyLook, onDevi
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Row(
-                        Modifier.nexusPress(onDevices).clip(nexusShape(0.5f)).background(tint.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 8.dp),
+                        Modifier.nexusPress(onDevices).clip(kitShape(0.5f)).background(tint.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(deviceIcon(player.device?.type), null, tint = tint, modifier = Modifier.size(18.dp))
@@ -552,7 +554,7 @@ private fun CollectionView(sp: Spotify, col: SpCollection, player: SpPlayer?, lo
     LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                AsyncImage(col.art, col.name, contentScale = ContentScale.Crop, modifier = Modifier.size(120.dp).clip(nexusShape(0.6f)).background(Nx.Deep).border(1.dp, Nx.Line, nexusShape(0.6f)))
+                AsyncImage(col.art, col.name, contentScale = ContentScale.Crop, modifier = Modifier.size(120.dp).clip(kitShape(0.6f)).background(Nx.Deep).border(1.dp, Nx.Line, kitShape(0.6f)))
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(col.name, color = Nx.Text, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -596,7 +598,7 @@ private fun SearchView(sp: Spotify, player: SpPlayer?, look: SpotifyLook, open: 
     val tint = LocalSpTint.current
     LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
-            val shape = nexusShape(0.57f)
+            val shape = kitShape(0.57f)
             Row(
                 Modifier.padding(16.dp, 4.dp, 16.dp, 12.dp).fillMaxWidth().clip(shape).background(Nx.Deep).border(1.dp, tint.copy(alpha = 0.5f), shape).padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -709,7 +711,7 @@ private fun TrackRow(t: SpTrack, player: SpPlayer?, look: SpotifyLook, onPlay: (
             .padding(horizontal = 16.dp, vertical = if (look.compactRows) 4.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(t.art, null, contentScale = ContentScale.Crop, modifier = Modifier.size(art).clip(nexusShape(0.35f)).background(Nx.Deep))
+        AsyncImage(t.art, null, contentScale = ContentScale.Crop, modifier = Modifier.size(art).clip(kitShape(0.35f)).background(Nx.Deep))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(t.name, color = if (current) tint else Nx.Text, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -722,7 +724,7 @@ private fun TrackRow(t: SpTrack, player: SpPlayer?, look: SpotifyLook, onPlay: (
 
 @Composable
 private fun MiniCard(title: String, sub: String, art: String?, width: Dp, round: Boolean = false, onClick: () -> Unit) {
-    val shape = if (round) CircleShape else nexusShape(0.5f)
+    val shape = if (round) CircleShape else kitShape(0.5f)
     Column(Modifier.width(width).nexusPress(onClick), horizontalAlignment = if (round) Alignment.CenterHorizontally else Alignment.Start) {
         AsyncImage(art, title, contentScale = ContentScale.Crop, modifier = Modifier.size(width).clip(shape).background(Nx.Deep).border(1.dp, Nx.Line, shape))
         Spacer(Modifier.height(6.dp))
@@ -734,7 +736,7 @@ private fun MiniCard(title: String, sub: String, art: String?, width: Dp, round:
 @Composable
 private fun CollectionCard(p: SpCollection, modifier: Modifier, onClick: () -> Unit) {
     Column(modifier.nexusPress(onClick)) {
-        AsyncImage(p.art, p.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(nexusShape(0.6f)).background(Nx.Deep).border(1.dp, Nx.Line, nexusShape(0.6f)))
+        AsyncImage(p.art, p.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(kitShape(0.6f)).background(Nx.Deep).border(1.dp, Nx.Line, kitShape(0.6f)))
         Spacer(Modifier.height(6.dp))
         Text(p.name, color = Nx.Text, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(p.subtitle, color = Nx.Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -743,7 +745,7 @@ private fun CollectionCard(p: SpCollection, modifier: Modifier, onClick: () -> U
 
 @Composable
 private fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = nexusShape(0.57f)
+    val shape = kitShape(0.57f)
     val tint = LocalSpTint.current
     Text(
         hud(label), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
@@ -763,7 +765,7 @@ private fun ErrorLine(sp: Spotify) {
     val error by sp.error.collectAsStateWithLifecycle()
     val e = error ?: return
     Row(
-        Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().clip(nexusShape(0.5f)).background(Nx.Amber.copy(alpha = 0.12f)).nexusPress({ sp.clearError() }).padding(10.dp),
+        Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().clip(kitShape(0.5f)).background(Nx.Amber.copy(alpha = 0.12f)).nexusPress({ sp.clearError() }).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Filled.Info, null, tint = Nx.Amber, modifier = Modifier.size(18.dp))

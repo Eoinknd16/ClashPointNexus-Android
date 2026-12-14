@@ -1,5 +1,8 @@
 package com.eoinknd16.nexus.ui.pc
 
+import com.eoinknd16.nexus.ui.kitPanel
+import com.eoinknd16.nexus.ui.kitShape
+
 import androidx.compose.runtime.setValue
 
 import androidx.compose.runtime.mutableStateOf
@@ -224,7 +227,7 @@ fun PcScreen() {
                         val active = p.key == config.key
                         Row(
                             Modifier.nexusPress({ if (!active) vm.switchTo(p.key) })
-                                .holoPanel(if (active) Nx.Lime else Nx.CyanDim, if (active) 0.2f else 0f)
+                                .kitPanel(if (active) Nx.Lime else Nx.CyanDim, if (active) 0.2f else 0f)
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -242,7 +245,7 @@ fun PcScreen() {
                             Modifier.nexusPress({
                                 com.eoinknd16.nexus.support.Screens.choose(com.eoinknd16.nexus.support.Screen.Tv(t))
                                 nav.navigate(Routes.TV_REMOTE) { popUpTo(Routes.PC) { inclusive = true } }
-                            }).holoPanel(Nx.Magenta.copy(alpha = 0.5f), 0f).padding(horizontal = 12.dp, vertical = 8.dp),
+                            }).kitPanel(Nx.Magenta.copy(alpha = 0.5f), 0f).padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text("📺 " + t.name, style = MaterialTheme.typography.labelLarge, color = Nx.Muted, maxLines = 1)
@@ -276,7 +279,7 @@ fun PcScreen() {
                 }
                 state.powerPending?.let { msg ->
                     Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth().holoPanel(Nx.Danger, 0.2f).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().kitPanel(Nx.Danger, 0.2f).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(hud(msg), style = MaterialTheme.typography.labelLarge, color = Nx.Text, modifier = Modifier.weight(1f))
                         NexusButton("Cancel", filled = true, accent = Nx.Danger) { vm.power("cancel") }
                     }
@@ -357,7 +360,7 @@ private fun PadKey(icon: ImageVector, label: String, modifier: Modifier, onClick
 @Composable
 private fun RoundKey(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(56.dp).nexusPress(onClick).clip(nexusShape(0.86f)).background(Nx.Panel).border(1.dp, Nx.CyanDim, nexusShape(0.86f)),
+        Modifier.size(56.dp).nexusPress(onClick).clip(kitShape(0.86f)).background(Nx.Panel).border(1.dp, Nx.CyanDim, kitShape(0.86f)),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = Nx.Text) }
 }
