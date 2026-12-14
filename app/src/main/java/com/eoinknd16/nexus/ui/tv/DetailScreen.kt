@@ -435,8 +435,18 @@ private fun StreamRow(s: StreamOption, pcPaired: Boolean, onPlay: () -> Unit, on
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                s.resolution?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Nx.Void, modifier = Modifier.background(Nx.Cyan).padding(horizontal = 6.dp, vertical = 2.dp)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                s.resolution?.let { Text(it, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(Nx.Cyan).padding(horizontal = 6.dp, vertical = 2.dp)) }
+                // Audio language badges ("EN?" when the source doesn't say).
+                (s.languages.ifEmpty { listOf("EN?") }).forEach { l ->
+                    val shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp)
+                    Text(
+                        l, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                        color = if (l == "EN?") Nx.Muted else Color.White,
+                        modifier = Modifier.clip(shape).background(when (l) { "MULTI" -> Nx.Magenta; "EN?" -> Color.Transparent; else -> Color.White.copy(alpha = 0.14f) })
+                            .then(if (l == "EN?") Modifier.border(1.dp, Color.White.copy(alpha = 0.25f), shape) else Modifier).padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
                 Text(
                     when (s.source) {
                         is StreamSource.Torrent -> "P2P via PC · "
@@ -448,7 +458,6 @@ private fun StreamRow(s: StreamOption, pcPaired: Boolean, onPlay: () -> Unit, on
             }
             Spacer(Modifier.height(4.dp))
             Text(s.title, style = MaterialTheme.typography.bodyMedium, color = if (playable) Nx.Text else Nx.Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (s.languages.isNotEmpty()) Text(s.languages.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = Nx.Muted)
         }
         if (pcPaired && external == null) {
             Spacer(Modifier.width(8.dp))

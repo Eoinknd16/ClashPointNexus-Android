@@ -252,20 +252,44 @@ object StreamMeta {
 
     fun resolution(text: String): String? = RESOLUTIONS.firstOrNull { it.first.containsMatchIn(text) }?.second
 
-    private val LANGUAGE_CODES = mapOf(
-        "eng" to "English", "fre" to "French", "fra" to "French", "ger" to "German", "deu" to "German",
-        "ita" to "Italian", "spa" to "Spanish", "cze" to "Czech", "hun" to "Hungarian", "pol" to "Polish",
-        "hin" to "Hindi", "jpn" to "Japanese", "rus" to "Russian", "ukr" to "Ukrainian", "kor" to "Korean",
-        "chi" to "Chinese", "ara" to "Arabic", "por" to "Portuguese", "dut" to "Dutch", "nld" to "Dutch",
-        "gre" to "Greek", "tur" to "Turkish", "heb" to "Hebrew", "swe" to "Swedish",
+    // Audio language badges for a source, from flag emojis and words in its title ("ITA", "French", "MULTI"...).
+    // Same rules as the TV and PC apps.
+    private val LANG_WORDS = mapOf(
+        "EN" to "eng english", "IT" to "ita italian italiano", "ES" to "spa spanish español espanol castellano latino esp",
+        "FR" to "fre fra french français francais vf vff vfq vfi truefrench vostfr", "DE" to "ger deu german deutsch",
+        "PT" to "por portuguese português portugues dublado ptbr", "RU" to "rus russian", "UK" to "ukr ukrainian",
+        "HI" to "hin hindi", "TA" to "tamil tam", "TE" to "telugu tel", "JA" to "jpn japanese jap", "KO" to "kor korean",
+        "ZH" to "chi chinese mandarin cantonese", "PL" to "pol polish polski lektor", "NL" to "dut nld dutch", "TR" to "tur turkish",
+        "AR" to "ara arabic", "CS" to "cze czech", "HU" to "hun hungarian", "EL" to "gre greek", "HE" to "heb hebrew", "SV" to "swe swedish",
+    )
+    private val LANG_INDEX: Map<String, String> = LANG_WORDS.flatMap { (c, ws) -> ws.split(' ').map { it to c } }.toMap()
+    private val LANG_FLAGS = mapOf(
+        "GB" to "EN", "US" to "EN", "AU" to "EN", "CA" to "EN", "IE" to "EN", "IT" to "IT", "ES" to "ES", "MX" to "ES", "AR" to "ES",
+        "FR" to "FR", "DE" to "DE", "PT" to "PT", "BR" to "PT", "RU" to "RU", "UA" to "UK", "IN" to "HI", "JP" to "JA", "KR" to "KO",
+        "CN" to "ZH", "TW" to "ZH", "HK" to "ZH", "PL" to "PL", "NL" to "NL", "TR" to "TR", "SA" to "AR", "AE" to "AR", "EG" to "AR",
+        "CZ" to "CS", "HU" to "HU", "GR" to "EL", "IL" to "HE", "SE" to "SV",
     )
 
+    /** Short codes ("IT", "EN", "MULTI"); empty when the title doesn't say. */
     fun languages(text: String): List<String> {
-        val found = linkedSetOf<String>()
-        Regex("\\b[A-Za-z]{3}\\b").findAll(text).forEach { m ->
-            LANGUAGE_CODES[m.value.lowercase()]?.let(found::add)
+        val out = linkedSetOf<String>()
+        var multi = false
+        // Flag emojis: pairs of regional-indicator letters.
+        val cps = text.codePoints().toArray()
+        var i = 0
+        while (i < cps.size - 1) {
+            val a = cps[i]; val b = cps[i + 1]
+            if (a in 0x1F1E6..0x1F1FF && b in 0x1F1E6..0x1F1FF) {
+                val cc = "${'A' + (a - 0x1F1E6)}${'A' + (b - 0x1F1E6)}"
+                LANG_FLAGS[cc]?.let(out::add); i += 2
+            } else i++
         }
-        if (Regex("[\\u0400-\\u04FF]").containsMatchIn(text)) found.add("Russian")
-        return found.toList()
+        if (Regex("pt[-_ .]?br", RegexOption.IGNORE_CASE).containsMatchIn(text)) out.add("PT")
+        text.lowercase().split(Regex("[^a-z0-9\\u00c0-\\u024f]+")).forEach { w ->
+            if (w == "multi" || w == "multilang" || w == "dual") multi = true
+            LANG_INDEX[w]?.let(out::add)
+        }
+        if (Regex("[\\u0400-\\u04FF]").containsMatchIn(text)) out.add("RU")
+        return if (multi || out.size > 2) out.take(3) + "MULTI" else out.toList()
     }
 }
