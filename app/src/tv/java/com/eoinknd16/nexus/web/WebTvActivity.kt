@@ -80,6 +80,8 @@ class WebTvActivity : ComponentActivity() {
         main.postDelayed({ checkUpdate(false) }, 20_000)
     }
 
+    private fun raw(): String = if (prefs.getString("channel", "stable") == "beta") RAW_BETA else RAW_STABLE
+
     private fun bundledVersion(): String = runCatching {
         JSONObject(assets.open("web/version.json").bufferedReader().readText()).getString("version")
     }.getOrDefault("0.0.0")
@@ -127,7 +129,7 @@ class WebTvActivity : ComponentActivity() {
     }
 
     private fun get(name: String): String {
-        val c = URL("$RAW$name?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
+        val c = URL("${raw()}$name?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
         c.connectTimeout = 15_000; c.readTimeout = 30_000; c.useCaches = false
         try {
             if (c.responseCode != 200) error("HTTP ${c.responseCode}")
@@ -181,6 +183,17 @@ class WebTvActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun version(): String = running
+
+        /** "stable" or "beta": which TV app code and which Fire TV app updates this box gets. */
+        @JavascriptInterface
+        fun setChannel(channel: String) {
+            val c = if (channel == "beta") "beta" else "stable"
+            prefs.edit().putString("channel", c).apply()
+            getSharedPreferences("updater", MODE_PRIVATE).edit().putString("channel", c).putLong("lastCheck", 0).apply()
+        }
+
+        @JavascriptInterface
+        fun channel(): String = prefs.getString("channel", "stable") ?: "stable"
     }
 
     override fun onDestroy() {
@@ -189,7 +202,9 @@ class WebTvActivity : ComponentActivity() {
     }
 
     companion object {
-        const val RAW = "https://raw.githubusercontent.com/Eoinknd16/NexusTV/main/app/"
+        /** Stable TV app code lives on NexusTV's stable branch, beta on main. */
+        const val RAW_STABLE = "https://raw.githubusercontent.com/Eoinknd16/NexusTV/stable/app/"
+        const val RAW_BETA = "https://raw.githubusercontent.com/Eoinknd16/NexusTV/main/app/"
 
         fun cmp(a: String, b: String): Int {
             val x = a.split('.'); val y = b.split('.')
