@@ -6,6 +6,10 @@ name: Android build
 # on the Beta channel get it. Run "Promote to stable" (Actions tab) to make a
 # tested beta the stable release that everyone else, and the website, gets.
 # Pushing your own v* tag publishes that exact version straight to stable.
+#
+# Signing: release APKs are signed by .github/scripts/sign-apk.sh with the NEXUS_ANDROID_SIGNING
+# secret, and each release is published as a draft, signed for the in-app updater
+# (nexus-release.sig.json, NEXUS_RELEASE_KEY secret), then released. No keys are in this repo.
 on:
   push:
     branches: ['**']
@@ -28,6 +32,19 @@ jobs:
           java-version: '17'
 
       - uses: gradle/actions/setup-gradle@v4
+
+      # Debug builds are signed with the current release key when it's available, so they install
+      # over release builds. Without it (forks, local builds) they use Android's debug key.
+      - name: Set up signing
+        env:
+          NEXUS_ANDROID_SIGNING: ${{ secrets.NEXUS_ANDROID_SIGNING }}
+        run: |
+          if [ -z "$NEXUS_ANDROID_SIGNING" ]; then echo "No signing secret: debug build uses the debug key."; exit 0; fi
+          D="$RUNNER_TEMP/nexus-signing"; mkdir -p "$D"
+          printf '%s' "$NEXUS_ANDROID_SIGNING" | base64 -d | tar -xz -C "$D"
+          . "$D/signing.env"
+          echo "::add-mask::$NEW_PASS"
+          { echo "NEXUS_KEYSTORE_FILE=$D/new.p12"; echo "NEXUS_KEYSTORE_PASSWORD=$NEW_PASS"; echo "NEXUS_KEY_ALIAS=$NEW_ALIAS"; } >> "$GITHUB_ENV"
 
       - name: Release version
         id: ver
@@ -52,15 +69,19 @@ jobs:
 
       - name: Build release APK
         if: steps.ver.outputs.tag != ''
+        env:
+          NEXUS_ANDROID_SIGNING: ${{ secrets.NEXUS_ANDROID_SIGNING }}
         run: |
           ./gradlew --no-daemon assemblePhoneRelease assembleTvRelease
-          cp app/build/outputs/apk/phone/release/*.apk "nexus-${{ steps.ver.outputs.tag }}.apk"
-          cp app/build/outputs/apk/tv/release/*.apk "nexustv-${{ steps.ver.outputs.tag }}-tv.apk"
+          bash .github/scripts/sign-apk.sh app/build/outputs/apk/phone/release/*.apk "nexus-${{ steps.ver.outputs.tag }}.apk"
+          bash .github/scripts/sign-apk.sh app/build/outputs/apk/tv/release/*.apk "nexustv-${{ steps.ver.outputs.tag }}-tv.apk"
 
+      # Published as a draft first: the app only takes a release once it's signed (last step).
       - name: Publish release
         if: steps.ver.outputs.tag != ''
         uses: softprops/action-gh-release@v2
         with:
+          draft: true
           tag_name: ${{ steps.ver.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: Nexus ${{ steps.ver.outputs.tag }}
@@ -87,3 +108,17 @@ jobs:
         run: |
           cp "nexus-${{ steps.ver.outputs.tag }}.apk" Nexus-Android.apk
           gh release upload "${{ steps.ver.outputs.tag }}" Nexus-Android.apk -R "${{ github.repository }}"
+
+      - name: Sign and release
+        if: steps.ver.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXUS_RELEASE_KEY: ${{ secrets.NEXUS_RELEASE_KEY }}
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          STABLE="${{ startsWith(github.ref, 'refs/tags/v') }}"
+          node .github/scripts/sign-release.mjs --product android-phone --version "${TAG#v}" --out nexus-release.sig.json \
+            "nexus-$TAG.apk" "nexustv-$TAG-tv.apk" Nexus-Android.apk
+          gh release upload "$TAG" nexus-release.sig.json --clobber -R "${{ github.repository }}"
+          gh release edit "$TAG" -R "${{ github.repository }}" --draft=false \
+            --prerelease="$([ "$STABLE" = true ] && echo false || echo true)" --latest="$STABLE"
