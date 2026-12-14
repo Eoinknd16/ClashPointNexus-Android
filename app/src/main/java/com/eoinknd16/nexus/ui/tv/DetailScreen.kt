@@ -1,5 +1,8 @@
 package com.eoinknd16.nexus.ui.tv
 
+import com.eoinknd16.nexus.ui.kitPanel
+import com.eoinknd16.nexus.ui.kitShape
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -218,7 +221,7 @@ fun DetailScreen(type: CatalogType, id: String) {
             Text(
                 hud(state.message ?: ""),
                 style = MaterialTheme.typography.labelMedium, color = Nx.Text,
-                modifier = Modifier.holoPanel().padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier = Modifier.kitPanel().padding(horizontal = 16.dp, vertical = 12.dp),
             )
         }
     }
@@ -330,7 +333,7 @@ private fun Actions(
 
 @Composable
 private fun SeasonChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = nexusShape(0.43f)
+    val shape = kitShape(0.43f)
     Text(
         hud(label), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
         color = if (selected) Nx.Void else Nx.Cyan,
@@ -503,7 +506,7 @@ private fun EpisodeInfo(
 ) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(nexusShape(1f)).background(Nx.Deep)
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(kitShape(1f)).background(Nx.Deep)
                 .verticalScroll(androidx.compose.foundation.rememberScrollState()),
         ) {
             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {

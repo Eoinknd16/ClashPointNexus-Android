@@ -195,3 +195,18 @@ fun KitSheet(onDismiss: () -> Unit, title: String? = null, content: @Composable 
         }
     }
 }
+
+/** Rebuilt stand-in for the HUD panel outside the home screen: a rounded glass card. */
+fun Modifier.kitPanel(
+    accent: Color = com.eoinknd16.nexus.ui.theme.Nx.Cyan,
+    glow: Float = 0f,
+    override: com.eoinknd16.nexus.look.BorderOverride? = null,
+    shapeOverride: androidx.compose.ui.graphics.Shape? = null,
+): Modifier {
+    val shape = shapeOverride ?: RoundedCornerShape(22.dp)
+    val rim = if (accent == com.eoinknd16.nexus.ui.theme.Nx.Cyan) Kit.Line else accent.copy(alpha = 0.35f)
+    return this.clip(shape).background(Kit.Surface).border(1.dp, rim, shape)
+}
+
+/** Rebuilt stand-in for the theme's cut corners outside the home screen. */
+fun kitShape(scale: Float = 1f): androidx.compose.ui.graphics.Shape = RoundedCornerShape((6f + 16f * scale).dp)

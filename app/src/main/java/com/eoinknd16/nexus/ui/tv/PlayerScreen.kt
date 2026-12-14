@@ -1,5 +1,7 @@
 package com.eoinknd16.nexus.ui.tv
 
+import com.eoinknd16.nexus.ui.kitPanel
+
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -425,7 +427,7 @@ fun PlayerScreen() {
         message?.let {
             Text(
                 hud(it), style = MaterialTheme.typography.labelMedium, color = Nx.Text,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp).holoPanel().padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp).kitPanel().padding(horizontal = 14.dp, vertical = 10.dp),
             )
         }
     }
@@ -438,7 +440,7 @@ private fun PlayerIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 
 @Composable
 private fun SidePanel(title: String, modifier: Modifier, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    Column(modifier.width(340.dp).heightIn(max = 520.dp).padding(16.dp).holoPanel().padding(12.dp)) {
+    Column(modifier.width(340.dp).heightIn(max = 520.dp).padding(16.dp).kitPanel().padding(12.dp)) {
         HudLabel(title)
         Spacer(Modifier.size(8.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp), content = content)

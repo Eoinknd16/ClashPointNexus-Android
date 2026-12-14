@@ -1,5 +1,7 @@
 package com.eoinknd16.nexus.ui.settings
 
+import com.eoinknd16.nexus.ui.kitShape
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -134,7 +136,7 @@ fun SetupsScreen() {
                 }
                 items(com.eoinknd16.nexus.look.lookIdeas, key = { "idea-" + it.name }) { idea ->
                     Row(
-                        Modifier.fillMaxWidth().clip(nexusShape(0.6f)).background(Nx.Panel).padding(12.dp),
+                        Modifier.fillMaxWidth().clip(kitShape(0.6f)).background(Nx.Panel).padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -204,7 +206,7 @@ fun SetupsScreen() {
             text = {
                 BasicTextField(
                     name, { name = it }, singleLine = true, textStyle = TextStyle(color = Nx.Text, fontSize = 18.sp), cursorBrush = SolidColor(Nx.Cyan),
-                    modifier = Modifier.fillMaxWidth().clip(nexusShape(0.5f)).background(Nx.Deep).padding(12.dp),
+                    modifier = Modifier.fillMaxWidth().clip(kitShape(0.5f)).background(Nx.Deep).padding(12.dp),
                 )
             },
             confirmButton = {
@@ -235,11 +237,11 @@ private fun SetupRow(s: SetupInfo, onLoad: () -> Unit, menu: List<Pair<String, (
     var open by remember { mutableStateOf(false) }
     val date = remember(s.updatedAt) { SimpleDateFormat("d MMM yyyy, HH:mm", Locale.getDefault()).format(Date(s.updatedAt)) }
     Row(
-        Modifier.fillMaxWidth().nexusPress(onLoad).clip(nexusShape(0.6f)).background(Nx.Panel).padding(12.dp),
+        Modifier.fillMaxWidth().nexusPress(onLoad).clip(kitShape(0.6f)).background(Nx.Panel).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Its colours at a glance, background first.
-        Box(Modifier.size(46.dp).clip(nexusShape(0.5f)).background(parseColor(s.colours[0])), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(46.dp).clip(kitShape(0.5f)).background(parseColor(s.colours[0])), contentAlignment = Alignment.Center) {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 s.colours.drop(1).take(3).forEach { Box(Modifier.size(9.dp).clip(CircleShape).background(parseColor(it))) }
             }

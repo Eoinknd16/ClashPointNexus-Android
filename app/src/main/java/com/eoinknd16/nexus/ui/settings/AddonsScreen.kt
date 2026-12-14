@@ -1,5 +1,8 @@
 package com.eoinknd16.nexus.ui.settings
 
+import com.eoinknd16.nexus.ui.kitPanel
+import com.eoinknd16.nexus.ui.kitShape
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -149,7 +152,7 @@ fun AddonsScreen() {
 
 @Composable
 private fun InstalledRow(addon: Addon, onUp: () -> Unit, onDown: () -> Unit, onRemove: () -> Unit) {
-    Row(Modifier.fillMaxWidth().holoPanel(glow = 0.05f).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().kitPanel(glow = 0.05f).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Logo(addon.logo)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
@@ -164,7 +167,7 @@ private fun InstalledRow(addon: Addon, onUp: () -> Unit, onDown: () -> Unit, onR
 
 @Composable
 private fun CommunityRow(addon: CommunityAddon, installed: Boolean, onInstall: () -> Unit) {
-    Row(Modifier.fillMaxWidth().holoPanel(glow = 0.0f).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().kitPanel(glow = 0.0f).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Logo(addon.logo)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
@@ -179,7 +182,7 @@ private fun CommunityRow(addon: CommunityAddon, installed: Boolean, onInstall: (
 
 @Composable
 private fun Logo(url: String?) {
-    Box(Modifier.size(40.dp).clip(nexusShape(0.43f)).background(Nx.Deep), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(40.dp).clip(kitShape(0.43f)).background(Nx.Deep), contentAlignment = Alignment.Center) {
         if (url != null) AsyncImage(url, null, contentScale = ContentScale.Fit, modifier = Modifier.size(34.dp))
     }
 }

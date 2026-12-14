@@ -1,5 +1,8 @@
 package com.eoinknd16.nexus.ui.settings
 
+import com.eoinknd16.nexus.ui.kitPanel
+import com.eoinknd16.nexus.ui.kitShape
+
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -273,7 +276,7 @@ internal fun PcSection() {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 4.dp)
                         .nexusPress({ if (!active) scope.launch { c.pc.switchTo(p.key); status = "Now controlling ${p.displayName}" } })
-                        .holoPanel(if (active) Nx.Lime else Nx.CyanDim, if (active) 0.15f else 0f).padding(12.dp),
+                        .kitPanel(if (active) Nx.Lime else Nx.CyanDim, if (active) 0.15f else 0f).padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box {
@@ -412,7 +415,7 @@ private fun AutoPair(onStatus: (String?) -> Unit) {
                         .onFailure { onStatus("Not linked: ${it.message ?: it.describe()}") }
                     pairing = null
                 }
-            }).holoPanel(Nx.Lime, 0.2f).padding(12.dp),
+            }).kitPanel(Nx.Lime, 0.2f).padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Filled.Computer, null, tint = Nx.Lime)
@@ -573,7 +576,7 @@ internal fun StremioSection() {
 
 @Composable
 fun Field(label: String, value: String, onChange: (String) -> Unit, keyboard: KeyboardType = KeyboardType.Text) {
-    val shape = nexusShape(0.57f)
+    val shape = kitShape(0.57f)
     Column(
         Modifier.fillMaxWidth().background(Nx.Deep, shape).border(1.dp, Nx.CyanDim, shape).padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
@@ -592,7 +595,7 @@ fun Field(label: String, value: String, onChange: (String) -> Unit, keyboard: Ke
 
 @Composable
 private fun PasswordField(label: String, value: String, onChange: (String) -> Unit) {
-    val shape = nexusShape(0.57f)
+    val shape = kitShape(0.57f)
     Column(
         Modifier.fillMaxWidth().background(Nx.Deep, shape).border(1.dp, Nx.CyanDim, shape).padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
