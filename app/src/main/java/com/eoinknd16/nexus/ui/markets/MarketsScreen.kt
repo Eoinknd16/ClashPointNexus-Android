@@ -197,6 +197,7 @@ private fun MarketsContent() {
                     Section.Journal -> JournalTab(reload, onTicker = { openTicker = it }, onEdit = { draft = it })
                     Section.Learn -> LearnTab(reload)
                     Section.Paper -> PaperAccountTab(reload, onTicker = { openTicker = it }, onGroup = { openGroup = it })
+                    Section.Exits -> ExitsTab(reload, onTicker = { openTicker = it })
                     Section.Groups -> GroupsTab(reload, onOpen = { openGroup = it }, onNew = { building = true })
                     Section.Engine -> EngineTab(reload)
                     Section.Scorecard -> ScorecardTab(reload)
@@ -275,7 +276,7 @@ private fun BottomBar(current: Section?, onPick: (Section?) -> Unit, onMenu: () 
 private fun MarketsMenu(current: Section?, onPick: (Section?) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit) {
     val groups = listOf(
         "Trade" to listOf(Section.Picks, Section.Watch, Section.Groups, Section.Orders),
-        "Accounts" to listOf(Section.Portfolio, Section.Paper, Section.Journal),
+        "Accounts" to listOf(Section.Portfolio, Section.Exits, Section.Paper, Section.Journal),
         "Signals" to listOf(Section.Feed, Section.Hot),
         "Learn" to listOf(Section.Scorecard, Section.Learn),
         "Settings" to listOf(Section.Engine, Section.Risk),
@@ -865,10 +866,11 @@ private fun SettingsDialog(prefs: MarketsPrefs, onClose: () -> Unit) {
     var ip by remember { mutableStateOf(prefs.serverIp) }
     var notify by remember { mutableIntStateOf(prefs.notifyMinScore) }
     var every by remember { mutableIntStateOf(prefs.pollMinutes) }
+    var exits by remember { mutableStateOf(prefs.notifyExits) }
     var test by remember { mutableStateOf<String?>(null) }
     val askPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     fun save(then: () -> Unit = {}) = scope.launch {
-        m.prefs.update { it.copy(serverUrl = url.trim(), token = token.trim(), serverIp = ip.trim(), notifyMinScore = notify, pollMinutes = every) }
+        m.prefs.update { it.copy(serverUrl = url.trim(), token = token.trim(), serverIp = ip.trim(), notifyMinScore = notify, pollMinutes = every, notifyExits = exits) }
         then()
     }
     AlertDialog(
@@ -889,6 +891,16 @@ private fun SettingsDialog(prefs: MarketsPrefs, onClose: () -> Unit) {
                         Chip(l, notify == v) {
                             notify = v
                             if (v > 0 && Build.VERSION.SDK_INT >= 33) askPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Alerts about stocks you hold", color = Mk.Muted, fontSize = 13.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("off" to "Off", "sell" to "Time to sell", "all" to "Getting close too").forEach { (v, l) ->
+                        Chip(l, exits == v) {
+                            exits = v
+                            if (v != "off" && Build.VERSION.SDK_INT >= 33) askPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
                     }
                 }

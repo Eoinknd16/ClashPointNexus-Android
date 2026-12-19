@@ -29,6 +29,7 @@ import java.time.LocalDate
 internal enum class Section(val label: String, val hint: String) {
     Picks("All picks", "Today's list, settings and track record"),
     Portfolio("Portfolio", "Your T212 account, positions, open orders"),
+    Exits("When to sell", "Checks every stock you hold"),
     Paper("Paper account", "Practice money: reset, cash, stats"),
     Groups("Groups", "Baskets of stocks, like pies"),
     Engine("Picks engine", "Full stock scan: timer, force a rescan"),
@@ -57,6 +58,7 @@ internal fun Dashboard(reload: Int, onTicker: (String) -> Unit, onSection: (Sect
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item { PortfolioHero(reload, onTicker, openPaper) }
+        item { ExitsCard(reload, onTicker) { onSection(Section.Exits) } }
         item { PicksStrip(reload, onTicker) { onSection(Section.Picks) } }
         item { WatchCard(reload, onTicker) { onSection(Section.Watch) } }
         item { SignalsCard(reload, onTicker) { onSection(Section.Feed) } }
@@ -272,7 +274,7 @@ private fun SignalsCard(reload: Int, onTicker: (String) -> Unit, onFeed: () -> U
 
 @Composable
 private fun SectionGrid(onSection: (Section) -> Unit) {
-    val items = listOf(Section.Portfolio, Section.Paper, Section.Groups, Section.Orders, Section.Journal, Section.Engine, Section.Scorecard, Section.Risk, Section.Hot, Section.Learn)
+    val items = listOf(Section.Portfolio, Section.Exits, Section.Paper, Section.Groups, Section.Orders, Section.Journal, Section.Engine, Section.Scorecard, Section.Risk, Section.Hot, Section.Learn)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

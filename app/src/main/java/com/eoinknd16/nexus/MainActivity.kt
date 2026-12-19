@@ -142,7 +142,10 @@ open class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent?.data?.let { it.scheme == "nexus" && it.host == "spotify" } == true) openSpotify.tryEmit(Unit)
-        if (intent?.data?.let { it.scheme == "nexus" && it.host == "markets" } == true) openMarkets.tryEmit(Unit)
+        if (intent?.data?.let { it.scheme == "nexus" && it.host == "markets" } == true) {
+            if (savedInstanceState == null) openStockFrom(intent)
+            openMarkets.tryEmit(Unit)
+        }
         enableEdgeToEdge()
         setContent {
             // "My phone wallpaper" backdrop: let the real wallpaper show through the window (optionally blurred).
@@ -309,10 +312,15 @@ open class MainActivity : ComponentActivity() {
         (application as NexusApp).container.widgets.onActivityResult(requestCode, resultCode)
     }
 
+    /** nexus://markets?stock=ABC (a sell alert) opens that stock's page. */
+    private fun openStockFrom(intent: Intent) {
+        intent.data?.getQueryParameter("stock")?.takeIf { it.isNotBlank() }?.let { (application as NexusApp).container.markets.openTicker.value = it }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.data?.let { it.scheme == "nexus" && it.host == "spotify" } == true) { openSpotify.tryEmit(Unit); return }
-        if (intent.data?.let { it.scheme == "nexus" && it.host == "markets" } == true) { openMarkets.tryEmit(Unit); return }
+        if (intent.data?.let { it.scheme == "nexus" && it.host == "markets" } == true) { openStockFrom(intent); openMarkets.tryEmit(Unit); return }
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
             homePressed.tryEmit(Unit)
             com.eoinknd16.nexus.look.HomePager.home()

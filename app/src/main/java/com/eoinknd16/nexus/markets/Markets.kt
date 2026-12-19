@@ -63,6 +63,9 @@ data class MarketsPrefs(
     val lastPicksSet: String = "",
     val notifyWatch: Boolean = true,
     val lastWatchAlert: Double = 0.0,
+    /** Alerts about stocks you hold: "off", "sell" (time to sell / take profit) or "all" (also when one's getting close). */
+    val notifyExits: String = "sell",
+    val lastExitAlert: Double = 0.0,
 ) {
     val ready: Boolean get() = serverUrl.isNotBlank()
 }
@@ -345,6 +348,45 @@ data class WatchList(val items: List<WatchItem> = emptyList())
 
 @Serializable
 data class WatchAlerts(val alerts: List<WatchAlert> = emptyList(), val now: Double = 0.0)
+
+// ---- when to sell ----
+@Serializable
+data class ExitReason(val code: String = "", val weight: Int = 0, val text: String = "")
+
+@Serializable
+data class ExitItem(
+    val kind: String = "paper",
+    val ticker: String,
+    /** sell | profit | watch | hold | unknown */
+    val action: String = "hold",
+    val label: String = "",
+    val reasons: List<ExitReason> = emptyList(),
+    val price: Double? = null,
+    val currency: String? = null,
+    val days: Int? = null,
+    @kotlinx.serialization.SerialName("return_pct") val returnPct: Double? = null,
+    val style: String = "swing",
+    @kotlinx.serialization.SerialName("style_label") val styleLabel: String = "",
+    @kotlinx.serialization.SerialName("style_from") val styleFrom: String = "default",
+    val stop: Double? = null,
+    @kotlinx.serialization.SerialName("stop_from") val stopFrom: String = "auto",
+    val target: Double? = null,
+    @kotlinx.serialization.SerialName("target_from") val targetFrom: String = "auto",
+    @kotlinx.serialization.SerialName("auto_sell") val autoSell: List<String> = emptyList(),
+    /** You chose to keep holding through the reasons showing now. */
+    val kept: Boolean = false,
+) {
+    val urgent: Boolean get() = !kept && (action == "sell" || action == "profit")
+}
+
+@Serializable
+data class ExitCheck(val items: List<ExitItem> = emptyList(), val errors: List<String> = emptyList(), val styles: Map<String, String> = emptyMap())
+
+@Serializable
+data class ExitAlert(val kind: String = "paper", val ticker: String, val at: Double = 0.0, val action: String = "", val title: String = "", val text: String = "")
+
+@Serializable
+data class ExitAlerts(val alerts: List<ExitAlert> = emptyList(), val now: Double = 0.0)
 
 @Serializable
 data class PortfolioPosition(
@@ -1240,6 +1282,21 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
         watched.value = watched.value - t
     }
 
+    // ---- when to sell ----
+    suspend fun exits(): ExitCheck = dec(get("/api/exits", 60_000))
+    suspend fun keepHolding(kind: String, ticker: String): ExitCheck =
+        dec(send("POST", "/api/exits/$kind/${URLEncoder.encode(ticker, "UTF-8")}/keep", null))
+
+    /** A level of 0 means none; null with its set flag on means back to automatic. */
+    suspend fun setExitPlan(kind: String, ticker: String, style: String, stop: Double?, target: Double?, setStop: Boolean, setTarget: Boolean): ExitCheck {
+        val body = buildJsonObject {
+            put("style", style)
+            if (setStop) put("stop", stop)
+            if (setTarget) put("target", target)
+        }
+        return dec(send("PUT", "/api/exits/$kind/${URLEncoder.encode(ticker, "UTF-8")}", body.toString()))
+    }
+
     suspend fun portfolio(kind: String): Portfolio =
         Http.json.decodeFromString(Portfolio.serializer(), get("/api/portfolio?kind=$kind", 90_000))
 
@@ -1284,6 +1341,11 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
     }
 
     private suspend fun poll(p: MarketsPrefs) {
+        // Stocks you hold first: these are the alerts that matter most, so nothing else failing can hold them up.
+        runCatching { dec<ExitAlerts>(get("/api/exits/alerts?since=${p.lastExitAlert}")) }.getOrNull()?.let { r ->
+            r.alerts.filter { p.notifyExits == "all" || (p.notifyExits == "sell" && it.action != "watch") }.forEach { notifyExit(it) }
+            r.alerts.maxOfOrNull { it.at }?.let { last -> prefs.update { it.copy(lastExitAlert = last) } }
+        }
         loadSummary()
         // Watchlist alerts: new trades, filings, results, big moves, score jumps.
         runCatching { Http.json.decodeFromString(WatchAlerts.serializer(), get("/api/watchlist/alerts?since=${p.lastWatchAlert}")) }.getOrNull()?.let { r ->
@@ -1322,6 +1384,9 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Market signals", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "New trades by politicians, insiders and funds that score above your threshold"
         })
+        nm.createNotificationChannel(NotificationChannel(EXIT_CHANNEL, "When to sell", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Stocks you hold that look ready to sell"
+        })
     }
 
     private fun notify(items: List<MarketEvent>) {
@@ -1345,6 +1410,29 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
             .setAutoCancel(true)
             .build()
         app.getSystemService(NotificationManager::class.java).notify(4401, n)
+    }
+
+    /** One notification per stock; tapping it opens that stock's page. */
+    private fun notifyExit(a: ExitAlert) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val open = PendingIntent.getActivity(
+            app, 10, Intent(Intent.ACTION_VIEW, Uri.parse("nexus://markets?stock=" + Uri.encode(a.ticker))).setPackage(app.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(app, EXIT_CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_mono)
+            .setContentTitle(a.title)
+            .setContentText(a.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(a.text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setWhen((a.at * 1000).toLong()).setShowWhen(true)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        app.getSystemService(NotificationManager::class.java).notify("${a.kind}:${a.ticker}", 4404, n)
     }
 
     private fun notifyWatch(alerts: List<WatchAlert>) {
@@ -1390,6 +1478,7 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
 
     companion object {
         const val CHANNEL = "markets"
+        const val EXIT_CHANNEL = "markets_exits"
         private val IP_RE = Regex("""^(\d{1,3}\.){3}\d{1,3}$""")
     }
 }

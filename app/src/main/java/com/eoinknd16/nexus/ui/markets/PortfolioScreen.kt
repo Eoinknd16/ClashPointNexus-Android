@@ -160,6 +160,9 @@ internal fun YourPositionCard(symbol: String, onChanged: () -> Unit) {
     val (real, _, _) = loader("pos-real:$symbol:$bump") { m.portfolio("real") }
     val (paper, _, _) = loader("pos-paper:$symbol:$bump") { m.portfolio("paper") }
     val (o, _, _) = loader("pos-orders:$symbol:$bump") { m.orders() }
+    val (ex, _, _) = loader("pos-exits:$symbol:$bump") { m.exits() }
+    var changed by remember(ex) { mutableStateOf<com.eoinknd16.nexus.markets.ExitCheck?>(null) }
+    val check = changed ?: ex
     val r = real?.positions?.firstOrNull { it.ticker.equals(symbol, true) }
     val pp = paper?.positions?.firstOrNull { it.ticker.equals(symbol, true) }
     val open = o?.open.orEmpty().filter { it.ticker.equals(symbol, true) }
@@ -184,6 +187,8 @@ internal fun YourPositionCard(symbol: String, onChanged: () -> Unit) {
                         ps.target?.let { Tag("Target ${price(it)}", Mk.Lime) }
                     }
                 }
+                check?.items?.firstOrNull { it.ticker.equals(symbol, true) && (it.kind == "paper") == label.endsWith("paper") }
+                    ?.let { e -> ExitCard(e, check.styles, onClick = null) { changed = it } }
             }
         if (open.isNotEmpty()) OpenOrdersCard(open, null, {}, onChanged = { bump++; onChanged() }, enabled = o?.enabled == true, title = "Open orders for $symbol")
     }
