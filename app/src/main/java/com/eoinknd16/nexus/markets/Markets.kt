@@ -357,6 +357,8 @@ data class ExitReason(val code: String = "", val weight: Int = 0, val text: Stri
 data class ExitItem(
     val kind: String = "paper",
     val ticker: String,
+    val quantity: Double? = null,
+    @kotlinx.serialization.SerialName("average_price") val averagePrice: Double? = null,
     /** sell | profit | watch | hold | unknown */
     val action: String = "hold",
     val label: String = "",

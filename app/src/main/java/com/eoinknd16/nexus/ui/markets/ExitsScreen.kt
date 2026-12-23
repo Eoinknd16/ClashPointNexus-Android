@@ -76,6 +76,7 @@ internal fun ExitCard(e: ExitItem, styles: Map<String, String>, onClick: (() -> 
     var edit by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
+    var selling by remember { mutableStateOf(false) }
     val col = if (e.kept) Mk.Muted else exitColor(e.action)
     DeckPanel(Modifier.fillMaxWidth(), accent = if (e.action == "hold" || e.kept) Mk.Cyan else col, strong = e.urgent, padding = PaddingValues(14.dp)) {
         Row(
@@ -105,13 +106,18 @@ internal fun ExitCard(e: ExitItem, styles: Map<String, String>, onClick: (() -> 
         if (e.autoSell.isNotEmpty()) Text("Sells itself at the ${e.autoSell.joinToString(" or ")}.", color = Mk.Muted, fontSize = 12.sp)
         if (e.kept) Text("You chose to keep holding. A new reason will still alert you.", color = Mk.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
         msg?.let { Text(it, color = Mk.Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
-        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (e.kind == "paper" && (e.quantity ?: 0.0) > 0) NexusButton("Sell", accent = Mk.Danger) { selling = true }
             if (!e.kept && e.action in setOf("sell", "profit", "watch")) NexusButton("Keep holding", enabled = !busy) {
                 busy = true
                 scope.launch { runCatching { m.keepHolding(e.kind, e.ticker) }.onSuccess { msg = null; onChanged(it) }.onFailure { msg = it.message }; busy = false }
             }
             NexusButton("Change plan", accent = Mk.Muted) { edit = true }
         }
+    }
+    if (selling) PaperSellDialog(PaperSale(e.ticker, e.quantity ?: 0.0, e.averagePrice, e.price, e.currency), onClose = { selling = false }) {
+        selling = false
+        scope.launch { runCatching { m.exits() }.onSuccess(onChanged) }
     }
     if (edit) ExitPlanDialog(e, styles, onClose = { edit = false }) { edit = false; onChanged(it) }
 }

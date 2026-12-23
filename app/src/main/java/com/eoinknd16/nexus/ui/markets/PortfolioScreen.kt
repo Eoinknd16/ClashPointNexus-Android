@@ -163,6 +163,7 @@ internal fun YourPositionCard(symbol: String, onChanged: () -> Unit) {
     val (ex, _, _) = loader("pos-exits:$symbol:$bump") { m.exits() }
     var changed by remember(ex) { mutableStateOf<com.eoinknd16.nexus.markets.ExitCheck?>(null) }
     val check = changed ?: ex
+    var selling by remember { mutableStateOf<PaperSale?>(null) }
     val r = real?.positions?.firstOrNull { it.ticker.equals(symbol, true) }
     val pp = paper?.positions?.firstOrNull { it.ticker.equals(symbol, true) }
     val open = o?.open.orEmpty().filter { it.ticker.equals(symbol, true) }
@@ -182,6 +183,9 @@ internal fun YourPositionCard(symbol: String, onChanged: () -> Unit) {
                             Text(pct(ps.profitLossPct), color = pctColor(ps.profitLossPct), fontSize = 12.sp)
                         }
                     }
+                    if (label.endsWith("paper")) NexusButton("Sell paper shares", Modifier.padding(top = 10.dp), accent = Mk.Danger) {
+                        selling = PaperSale(ps.ticker, ps.quantity ?: 0.0, ps.averagePrice, ps.currentPrice, ps.priceCurrency)
+                    }
                     if (ps.stop != null || ps.target != null) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ps.stop?.let { Tag("Stop ${price(it)}", Mk.Danger) }
                         ps.target?.let { Tag("Target ${price(it)}", Mk.Lime) }
@@ -190,6 +194,7 @@ internal fun YourPositionCard(symbol: String, onChanged: () -> Unit) {
                 check?.items?.firstOrNull { it.ticker.equals(symbol, true) && (it.kind == "paper") == label.endsWith("paper") }
                     ?.let { e -> ExitCard(e, check.styles, onClick = null) { changed = it } }
             }
+        selling?.let { s -> PaperSellDialog(s, onClose = { selling = null }) { selling = null; bump++; onChanged() } }
         if (open.isNotEmpty()) OpenOrdersCard(open, null, {}, onChanged = { bump++; onChanged() }, enabled = o?.enabled == true, title = "Open orders for $symbol")
     }
 }

@@ -54,6 +54,7 @@ internal fun PaperAccountTab(reload: Int, onTicker: (String) -> Unit, onGroup: (
     var pctView by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
+    var selling by remember { mutableStateOf<PaperSale?>(null) }
     fun apply(block: suspend () -> Portfolio) {
         scope.launch { runCatching { block() }.onSuccess { bump++; msg = null }.onFailure { msg = it.message } }
     }
@@ -135,6 +136,10 @@ internal fun PaperAccountTab(reload: Int, onTicker: (String) -> Unit, onGroup: (
                                 Text(cash(ps.value, cur), color = Mk.Text, fontWeight = FontWeight.SemiBold)
                                 Text(pct(ps.profitLossPct), color = pctColor(ps.profitLossPct), fontSize = 12.sp)
                             }
+                            Spacer(Modifier.width(10.dp))
+                            NexusButton("Sell", accent = Mk.Danger) {
+                                selling = PaperSale(ps.ticker, ps.quantity ?: 0.0, ps.averagePrice, ps.currentPrice, ps.priceCurrency)
+                            }
                         }
                     }
                 }
@@ -186,6 +191,7 @@ internal fun PaperAccountTab(reload: Int, onTicker: (String) -> Unit, onGroup: (
             }
         }
     }
+    selling?.let { s -> PaperSellDialog(s, onClose = { selling = null }) { selling = null; bump++ } }
     when (dialog) {
         "cash" -> AmountDialog("Add or remove paper cash", "Use a minus sign to take cash out, e.g. -500", allowNegative = true,
             onDismiss = { dialog = null }) { v -> dialog = null; apply { m.movePaperCash(v) } }
