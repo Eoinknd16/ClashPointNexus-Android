@@ -89,6 +89,10 @@ fun OrderFlow(start: OrderStart, onClose: () -> Unit) {
     var result by remember { mutableStateOf<OrderResult?>(null) }
     var previewAt by remember { mutableLongStateOf(0L) }
     val (status, statusErr, _) = loader("ostatus") { m.ordersStatus() }
+    // How many shares you hold on T212, for the All / Half / Quarter buttons when selling.
+    val (held, _, _) = loader("held:${start.symbol}") {
+        m.portfolio("real").positions.firstOrNull { it.ticker.equals(start.symbol, true) }?.quantity
+    }
 
     fun review() {
         error = null
@@ -136,7 +140,7 @@ fun OrderFlow(start: OrderStart, onClose: () -> Unit) {
         Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             when (step) {
                 Step.Ticket -> Ticket(
-                    start, status, statusErr, side, { side = it }, unit, { unit = it; amount = "" }, amount, { amount = it },
+                    start, held, status, statusErr, side, { side = it }, unit, { unit = it; amount = "" }, amount, { amount = it },
                     type, { type = it }, limit, { limit = it }, useStop, { useStop = it }, stop, { stop = it },
                     busy, error, onClose, ::review,
                 )
@@ -167,7 +171,7 @@ private fun TopBar(hud: String, title: String, right: String?, rightColor: Color
 
 @Composable
 private fun Ticket(
-    s: OrderStart, status: OrdersStatus?, statusErr: String?,
+    s: OrderStart, held: Double?, status: OrdersStatus?, statusErr: String?,
     side: String, onSide: (String) -> Unit, unit: String, onUnit: (String) -> Unit, amount: String, onAmount: (String) -> Unit,
     type: String, onType: (String) -> Unit, limit: String, onLimit: (String) -> Unit,
     useStop: Boolean, onUseStop: (Boolean) -> Unit, stop: String, onStop: (String) -> Unit,
@@ -207,6 +211,17 @@ private fun Ticket(
                         }
                     },
                 )
+                if (side == "sell" && held != null && held > 0) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("You hold ${qty(held)} shares", color = Mk.Muted, fontSize = 13.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("All" to 1.0, "Half" to 0.5, "Quarter" to 0.25).forEach { (l, f) ->
+                            val v = qty(Math.floor(held * f * 1000) / 1000)
+                            QuickBtn(l, unit == "shares" && amount == v, Modifier.weight(1f)) { onUnit("shares"); onAmount(v) }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 val amt = amount.replace(",", ".").toDoubleOrNull()
                 val hint = when {

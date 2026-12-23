@@ -1357,7 +1357,7 @@ class Markets(private val app: Context, val prefs: JsonStore<MarketsPrefs>, priv
                 prefs.update { it.copy(lastWatchAlert = r.alerts.maxOf { a -> a.at }) }
             }
         }
-        runCatching { loadPicks() }.getOrNull()?.today?.let { t ->
+        runCatching { loadPicks(track = false) }.getOrNull()?.today?.let { t ->
             // Only notify when a stock that wasn't on the last list appears (hourly refreshes stay quiet otherwise).
             val now = t.picks.map { it.ticker }.sorted()
             val before = p.lastPicksSet.split(',').filter { it.isNotBlank() }.toSet()

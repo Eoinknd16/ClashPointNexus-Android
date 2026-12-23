@@ -44,7 +44,7 @@ fun MarketsBlockView(block: HomeBlock.Markets) {
     val quotes by c.markets.quotes.collectAsStateWithLifecycle()
     val picks by c.markets.picks.collectAsStateWithLifecycle()
     LaunchedEffect(prefs.serverUrl, prefs.token, block.showPicks) {
-        if (prefs.ready && block.showPicks && picks == null) runCatching { c.markets.loadPicks() }
+        if (prefs.ready && block.showPicks && picks == null) runCatching { c.markets.loadPicks(track = false) }
     }
     LaunchedEffect(prefs.serverUrl, prefs.token) {
         if (prefs.ready && summary == null) runCatching { c.markets.loadSummary() }.onFailure { c.markets.error.value = it.message }
